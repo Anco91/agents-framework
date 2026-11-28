@@ -11,7 +11,7 @@ seal_dir=${AGENTS_FW_SEAL_DIR:-docs/runs}
 max=${AGENTS_FW_LEDGER_MAX:-65536}
 zeros=0000000000000000000000000000000000000000000000000000000000000000
 
-lock_dir=''
+lock_file=''
 
 die() {
   printf 'ledger: %s\n' "$*" >&2
@@ -63,22 +63,23 @@ run_file() {
   printf '%s/%s.jsonl' "$runs" "$1"
 }
 
-# Explicit release: an EXIT trap may also fire in command substitutions on some bash versions,
-# which would drop the lock while the holder still writes.
+# Lock = a file created by bash itself with O_EXCL (noclobber), not `mkdir`: some coreutils
+# (uutils on Ubuntu 26.04) do not fail atomically on an existing directory. Released explicitly,
+# never from an EXIT trap, which may fire in command substitutions on some bash versions.
 lock() {
   tries=0
-  until mkdir "$1.lock" 2>/dev/null; do
+  until (set -C; : >"$1.lock") 2>/dev/null; do
     tries=$((tries + 1))
     [ "$tries" -lt 600 ] || die "lock timeout: $1.lock"
     sleep 0.05
   done
-  lock_dir="$1.lock"
+  lock_file="$1.lock"
   trap 'unlock; exit 1' INT TERM
 }
 
 unlock() {
-  [ -z "$lock_dir" ] || rmdir "$lock_dir" 2>/dev/null || true
-  lock_dir=''
+  [ -z "$lock_file" ] || rm -f "$lock_file"
+  lock_file=''
 }
 
 write_event() { # write_event <session> <payload-json>
