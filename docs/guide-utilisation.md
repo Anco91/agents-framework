@@ -396,6 +396,29 @@ Limite : avant le seal, un agent qui a accès à Bash peut réécrire tout le fi
 commité est la vraie ancre. Le journal reste un témoin écrit par le harness : sans réseau, pas de
 second témoin côté fournisseur.
 
+## 14d. Phases et gates (contrôle en code)
+
+Une sous-spec change de phase uniquement par `phase.sh` (WF-10) :
+
+```bash
+S=.agents-fw/scripts; F=openspec/changes/<id>/frame.md
+$S/phase.sh advance $F framed            # Frame complet (Create/Modify + Forbidden)
+$S/phase.sh run-tests $F -- <cmd>        # enregistre un run rouge
+$S/phase.sh advance $F tests-locked      # test-lock + run rouge
+$S/phase.sh advance $F executing         # enregistre la base, active frame-guard
+$S/phase.sh run-tests $F -- <cmd>        # run vert, au HEAD, sur un arbre propre
+$S/phase.sh advance $F review            # block check, test-lock, run vert, arch-check
+$S/phase.sh advance $F done              # review.md : « Verdict: approve »
+$S/gate.sh $F                            # en CI : tout revérifier
+```
+
+Points clés :
+- La vérité est `docs/phases/<id>.jsonl`, commité et chaîné par hash. Le `phase:` du front
+  matter n'en est qu'un miroir, et `gate.sh` rejette un miroir falsifié.
+- Le block check compare le diff git aux chemins du Frame. C'est la vraie garantie, Bash compris.
+- `frame-guard.sh` n'est qu'un tripwire sur les Edit/Write.
+- Pour la CI d'un projet, ajouter un job : `.agents-fw/scripts/gate.sh <frame> --base origin/main`.
+
 ## 15. Références
 
 | Sujet | Fichier |

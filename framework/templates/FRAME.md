@@ -1,6 +1,7 @@
 ---
 id: <change-id>
 status: draft
+phase: draft
 branch: feat/<change-id>
 tier: medium
 locked_at:

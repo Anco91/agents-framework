@@ -72,3 +72,11 @@ or in `ARCHITECTURE.md` > Decisions. **MAY** is an option. Cite rules by ID in r
   without stopping (`procedures/openspec-flow.md`). Scripts take the `frame.md` path. Without node, the
   plain `templates/SUB_SPEC.md` is the fallback.
   Why: one clear, tool-supported path (explore, propose, tick tasks, archive) beats a home-made format.
+
+- **WF-10 MUST** — Phases change only through `scripts/phase.sh advance <frame> <to>`:
+  `draft → framed → tests-locked → executing → review → done` (plus `blocked`). Each step checks in
+  code: Frame complete; test lock plus a red run; then the block check, the test lock, a green run
+  at HEAD on a clean tree, and `arch-check`; then `review.md` with `Verdict: approve`. Run tests with
+  `phase.sh run-tests <frame> -- <cmd>`. The committed `docs/phases/<id>.jsonl` is the truth; the
+  front matter `phase:` is a mirror. CI runs `scripts/gate.sh <frame>`. The master status stays WF-2.
+  Why: a phase written by the agent is a claim; a phase accepted by a script is a fact (DD11, DD12).

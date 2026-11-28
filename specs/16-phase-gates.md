@@ -1,9 +1,9 @@
 ---
 id: 16-phase-gates
-status: in-progress
+status: done
 branch: feat/16-phase-gates
 tier: medium
-locked_at: ""
+locked_at: 6cd4fd7
 locked_tests:
   - tests/test_phase.sh
   - tests/test_gate.sh

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Hash-chained event ledger written by host hooks, never by the model (DD8, GIT-1).
+# AGENTS_FW_LEDGER_COMMIT=1: no .gitignore (framework-only events, such as the phase ledger).
 # usage: ledger.sh hook                      (hook JSON on stdin; never exits 2)
 #        ledger.sh append <session> <json-object>
 #        ledger.sh verify|head|seal <session>
@@ -82,7 +83,7 @@ unlock() {
 
 write_event() { # write_event <session> <payload-json>
   safe_dir "$runs"
-  [ -f "$runs/.gitignore" ] || printf '*\n' >"$runs/.gitignore"
+  [ "${AGENTS_FW_LEDGER_COMMIT:-0}" = 1 ] || [ -f "$runs/.gitignore" ] || printf '*\n' >"$runs/.gitignore"
   file=$(run_file "$1")
   [ ! -L "$file" ] || die "refusing symlinked ledger: $file"
   lock "$file"

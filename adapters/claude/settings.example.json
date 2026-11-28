@@ -19,7 +19,10 @@
     "PreToolUse": [
       {
         "matcher": ".*",
-        "hooks": [{ "type": "command", "command": ".agents-fw/scripts/ledger.sh hook" }]
+        "hooks": [
+          { "type": "command", "command": ".agents-fw/scripts/ledger.sh hook" },
+          { "type": "command", "command": ".agents-fw/scripts/frame-guard.sh" }
+        ]
       }
     ],
     "PostToolUse": [
