@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: se
 Sub-specs 02 to 07 and 09 are delivered; 08 was dropped (the Decisions table is the changes log).
 
 ### Added
+- Event ledger (15): `scripts/ledger.sh` (`hook`, `append`, `verify`, `head`, `seal`) appends every host hook event to `.agents-fw/runs/<session>.jsonl`, hash-chained, gitignored; `seal` writes `docs/runs/<session>.summary` and prints the `Run:` trailer (GIT-1). Claude `settings.example.json` wires it on SessionStart, UserPromptSubmit, Pre/PostToolUse and Stop.
 - Minimal code (14b): `core.md` and the Claude adapter load the host `ponytail` skill when it exists; ROLE-12 makes the Frame, locked tests and sub-spec take precedence (no `ultra` for the Executor, `/ponytail-review` is additive). Not vendored.
 - Harness engineering research (14): `docs/design/harness-research.md` (33 papers), spec v4.2 (DD8 revised, DD11–DD14).
 - Terse chat by default (13): `core.md` > Voice and the Claude adapter load the `caveman` skill at session start when it exists; chat only.

@@ -72,8 +72,9 @@ Un second `--apply` n'a rien à déplacer : `nothing to adopt`.
 
 ### Étapes manuelles (jamais touchées par `adopt`)
 
-- `.claude/settings.json` : ouvrir le fichier et ajouter à la main le hook PostToolUse de
-  `adapters/claude/settings.example.json` (clé `hooks`), sans écraser vos permissions. Pas de `jq` requis.
+- `.claude/settings.json` : ouvrir le fichier et y ajouter à la main les hooks de
+  `adapters/claude/settings.example.json` (clé `hooks` : ledger et gauge), sans écraser vos
+  permissions. Pas de `jq` requis.
 - `.mcp.json` : conservé tel quel ; vérifier simplement que les serveurs MCP restent valides.
 - `~/.claude` (règles globales) : non modifié. Ces règles ne remplacent pas TEST-1..3 ni la séparation des rôles
   (voir `core.md`) ; retirez celles qui les contredisent.
@@ -372,6 +373,28 @@ ponytail.
   jamais le mode `ultra`.
 - Le reviewer peut lancer `/ponytail-review` en plus de sa revue habituelle.
 - Les benchmarks du projet ponytail sont auto-déclarés. Ils seront mesurés lors du pilote (row 19).
+
+## 14c. Ledger d'événements (traçabilité)
+
+Les hooks de l'hôte écrivent chaque événement : début de session, prompt, appel d'outil, résultat,
+fin de tour. Les événements vont dans `.agents-fw/runs/<session>.jsonl`, à raison d'une ligne
+JSON chacun.
+- Chaque ligne porte le sha256 de la ligne précédente : une ligne modifiée, supprimée ou déplacée
+  casse la chaîne.
+- Le modèle n'écrit jamais dans ce journal.
+- Le dossier est gitignoré, car il contient les prompts et le code.
+
+```bash
+.agents-fw/scripts/ledger.sh verify <session>   # OK <n> <head> ou BROKEN at seq <n>
+.agents-fw/scripts/ledger.sh seal <session>     # écrit docs/runs/<session>.summary, affiche le trailer
+```
+
+Le dernier commit de la session contient le résumé et le trailer `Run: <session>@<head12>`
+(GIT-1).
+
+Limite : avant le seal, un agent qui a accès à Bash peut réécrire tout le fichier. Le trailer
+commité est la vraie ancre. Le journal reste un témoin écrit par le harness : sans réseau, pas de
+second témoin côté fournisseur.
 
 ## 15. Références
 
