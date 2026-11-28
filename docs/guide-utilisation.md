@@ -417,7 +417,22 @@ Points clés :
   matter n'en est qu'un miroir, et `gate.sh` rejette un miroir falsifié.
 - Le block check compare le diff git aux chemins du Frame. C'est la vraie garantie, Bash compris.
 - `frame-guard.sh` n'est qu'un tripwire sur les Edit/Write.
-- Pour la CI d'un projet, ajouter un job : `.agents-fw/scripts/gate.sh <frame> --base origin/main`.
+- Pour la CI d'un projet, lancer le gate **pris dans la révision de base**, pas celui de la branche
+  (sinon le gate se juge lui-même), puis relancer les tests verrouillés et les held-out publiés :
+
+  ```bash
+  tmp=$(mktemp -d); git archive origin/main .agents-fw/scripts | tar -x -C "$tmp"
+  bash "$tmp/.agents-fw/scripts/gate.sh" openspec/changes/<id>/frame.md --base origin/main
+  <commande de tests>   # la CI est le témoin : les événements tests/holdout du ledger sont des déclarations
+  ```
+
+- Le contrat du Frame est figé dès `executing` : chemins, tests verrouillés, `locked_at`,
+  `holdout_sha` et obligations. L'élargir ou reverrouiller fait échouer le block check, et un
+  reverrouillage est un gate humain (GIT-7).
+- Les fichiers de `.agents-fw/` ne sont pas exemptés, sauf `.state/`, `runs/` et `holdout/`.
+  `gate.sh` vérifie leurs hashes dans `.agents-fw/MANIFEST`.
+- Les hooks appellent `"$CLAUDE_PROJECT_DIR"/.agents-fw/scripts/…` et se placent dans ce dossier :
+  sinon, un hook lancé depuis un autre dossier ne trouve pas le script et laisse tout passer.
 
 ## 14e. Tokens, coût et plafond (CTX-9, CTX-10, SES-2)
 

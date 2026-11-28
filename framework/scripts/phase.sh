@@ -39,9 +39,9 @@ frame_paths() { # paths listed under ### Create and ### Modify (first table cell
     { while (match(line, /`[^` ]+`/)) { print substr(line, RSTART + 1, RLENGTH - 2); line = substr(line, RSTART + RLENGTH) } }' "$1" | sort -u
 }
 
-allowed() { # allowed set: Frame paths, then directory prefixes ending with /
+allowed() { # allowed <frame> [<frame path>]: Frame paths, then directory prefixes ending with /
   frame_paths "$1"
-  printf '%s/\n' "$(dirname "$1")" docs/handoffs docs/runs "$phases_dir"
+  printf '%s/\n' "$(dirname "${2:-$1}")" docs/handoffs docs/runs "$phases_dir"
 }
 
 frame_id() {
@@ -76,7 +76,7 @@ head_sha() {
 }
 
 clean_tree() { # true when only the phase ledger and framework state differ from HEAD
-  dirty=$(git status --porcelain 2>/dev/null | awk '{ p = substr($0, 4) } p !~ "^(\\.agents-fw/|'"$phases_dir"'/)"' | head -n 1)
+  dirty=$(git status --porcelain 2>/dev/null | awk '{ p = substr($0, 4) } p !~ "^(\\.agents-fw/(\\.state|runs|holdout)/|'"$phases_dir"'/)"' | head -n 1)
   [ -z "$dirty" ] && printf true || printf false
 }
 
@@ -89,16 +89,33 @@ is_allowed() { # is_allowed <path> <allowed-list>
   done | grep -q yes
 }
 
+contract() { # the Frame contract the Executor may not change: paths, lock, holdouts, obligations
+  frame_paths "$1"
+  locked_tests "$1" | sed 's/^/locked: /'
+  printf 'locked_at: %s\nholdout_sha: %s\n' "$(front locked_at "$1")" "$(front holdout_sha "$1")"
+  awk '/^#/ { s = ($0 ~ /^## Obligations[ \t]*$/); next } s && /^[0-9]+\. / { print "obligation: " $0 }' "$1"
+}
+
 check_diff() {
   id=$(frame_id "$1")
   base=$(value base "$(grep -F '"base":"' "$phases_dir/$id.jsonl" 2>/dev/null | tail -n 1)")
   [ -n "$base" ] || die 1 "no executing base recorded for $id"
-  list=$(allowed "$1")
-  locked=$(locked_tests "$1")
   bad=0
+  reference=$1
+  if git cat-file -e "$base:$1" 2>/dev/null; then
+    reference="${TMPDIR:-/tmp}/frame-base.$$"
+    git show "$base:$1" >"$reference"
+    if [ "$(contract "$reference")" != "$(contract "$1")" ]; then
+      printf 'Frame contract changed since base %s (paths, locked tests, locked_at, holdout_sha or obligations; a re-lock is a GIT-7 gate)\n' "$base" >&2
+      bad=1
+    fi
+  fi
+  list=$(allowed "$reference" "$1")
+  locked=$(locked_tests "$reference")
+  [ "$reference" = "$1" ] || rm -f "$reference"
   changed=$( { git diff --name-only "$base" --; git ls-files --others --exclude-standard; } | sort -u)
   for path in $changed; do
-    case "$path" in .agents-fw/*) continue ;; esac
+    case "$path" in .agents-fw/.state/* | .agents-fw/runs/* | .agents-fw/holdout/*) continue ;; esac
     if printf '%s\n' "$locked" | grep -qxF "$path"; then
       printf 'locked test changed since base: %s\n' "$path" >&2
       bad=1

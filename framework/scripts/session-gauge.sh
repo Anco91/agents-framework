@@ -17,6 +17,7 @@ session=default
 input=''
 if [ -n "$mode" ]; then
   input=$(cat | tr '\r\n' '  ')
+  [ -z "${CLAUDE_PROJECT_DIR:-}" ] || cd "$CLAUDE_PROJECT_DIR"
   found=$(printf '%s' "$input" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)
   [ -z "$found" ] || session=$found
 fi

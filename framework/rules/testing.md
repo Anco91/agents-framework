@@ -43,12 +43,14 @@ Cite rules by ID.
 - **TEST-8 MAY** — One end-to-end smoke test of the main user path, when the human asks for it.
 
 - **TEST-9 MUST** — For each sub-spec with business logic, the Advisor also writes held-out
-  acceptance tests in `.agents-fw/holdout/<id>/` (gitignored, outside the tree the Executor works
-  in), seals them with `scripts/holdout.sh seal <frame>` (`holdout_sha:` in the front matter) and
+  acceptance tests in `.agents-fw/holdout/<id>/` (untracked: absent from git and from the diff the
+  Executor works on), seals them with `scripts/holdout.sh seal <frame>` (`holdout_sha:` in the front matter) and
   never lists them in the Frame. They favour composition and negative cases. Only
   `holdout.sh run <frame> -- <cmd>` runs them; `done` needs a green run of the sealed digest at HEAD;
   `holdout.sh publish` commits them at review. The Frame lists numbered `## Obligations`; the review
   answers each with `O<n>: pass|fail`.
+  `tests` and `holdout` ledger events are claims written by scripts the agent can call: CI re-runs
+  the locked tests and the published holdouts, and only that run is the proof.
   Why: agents saturate visible tests while failing hidden ones (2605.21384), and an external
   obligations checklist beats self-checks under long contexts (2607.17937). Deny rules only
   discourage reading; the guarantee is that the tests are absent from the tree and the diff.
