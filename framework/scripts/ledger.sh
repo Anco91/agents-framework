@@ -101,6 +101,7 @@ write_event() { # write_event <session> <payload-json>
 
 cmd_hook() {
   input=$(cat | tr '\r\n' '  ')
+  [ -z "${CLAUDE_PROJECT_DIR:-}" ] || cd "$CLAUDE_PROJECT_DIR" || die "cannot enter CLAUDE_PROJECT_DIR"
   session=$(field session_id "$input")
   valid_session "$session" || session=default
   trimmed=$(printf '%s' "$input" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
@@ -156,15 +157,16 @@ count_by() { # count_by <field> <file>: "  value: count" lines, sorted
 }
 
 cmd_seal() {
-  result=$(cmd_verify "$1") || { printf '%s\n' "$result" >&2; exit 1; }
-  file=$(run_file "$1")
+  session=$1
+  result=$(cmd_verify "$session") || { printf '%s\n' "$result" >&2; exit 1; }
+  file=$(run_file "$session")
   head=${result##* }
   safe_dir "$seal_dir"
-  out="$seal_dir/$1.summary"
+  out="$seal_dir/$session.summary"
   [ ! -L "$out" ] || die "refusing symlinked summary: $out"
   tmp="$out.tmp.$$"
   {
-    printf 'session: %s\n' "$1"
+    printf 'session: %s\n' "$session"
     printf 'events: %s\n' "$(awk 'END { print NR }' "$file")"
     printf 'head: %s\n' "$head"
     printf 'first: %s\n' "$(head -n 1 "$file" | sed 's/^{"seq":[0-9]*,"ts":"\([^"]*\)".*/\1/')"
@@ -176,11 +178,18 @@ cmd_seal() {
     transcript=$(grep -o '"transcript_path":"[^"]*"' "$file" | tail -n 1 | sed 's/.*:"//; s/"$//')
     if [ -n "$transcript" ]; then
       printf 'tokens:\n'
-      bash "$(dirname "$0")/usage.sh" "$transcript" | sed 's/^/  /'
+      set -- "$transcript"
+      for sub in "${transcript%.jsonl}"/subagents/*.jsonl; do [ ! -f "$sub" ] || set -- "$@" "$sub"; done
+      agents=$(grep -o '"agent_transcript_path":"[^"]*"' "$file" | sed 's/.*:"//; s/"$//' | sort -u)
+      while IFS= read -r sub; do
+        [ -n "$sub" ] || continue
+        case " $* " in *" $sub "*) ;; *) set -- "$@" "$sub" ;; esac
+      done <<<"$agents"
+      bash "$(dirname "$0")/usage.sh" "$@" | sed 's/^/  /'
     fi
   } >"$tmp"
   mv "$tmp" "$out"
-  printf 'Run: %s@%s\n' "$1" "$(printf '%s' "$head" | cut -c 1-12)"
+  printf 'Run: %s@%s\n' "$session" "$(printf '%s' "$head" | cut -c 1-12)"
 }
 
 [ "$#" -ge 1 ] || usage

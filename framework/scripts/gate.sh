@@ -55,10 +55,26 @@ case "$actual" in
     ;;
 esac
 
-# 4. Locked tests unchanged since locked_at.
+# 4. Framework files match the installed MANIFEST (the guards do not judge themselves).
+if [ -f .agents-fw/MANIFEST ]; then
+  while read -r hash path; do
+    case "$path" in
+      .agents-fw/.state/* | .agents-fw/runs/* | .agents-fw/holdout/*) continue ;;
+      .agents-fw/*) ;;
+      *) continue ;;
+    esac
+    if [ ! -f "$path" ]; then
+      problem "MANIFEST: missing $path"
+    elif [ "$( (sha256sum "$path" 2>/dev/null || shasum -a 256 "$path") | cut -d ' ' -f 1)" != "$hash" ]; then
+      problem "MANIFEST: $path differs from the installed framework"
+    fi
+  done <.agents-fw/MANIFEST
+fi
+
+# 5. Locked tests unchanged since locked_at.
 out=$(bash "$script_dir/test-lock.sh" "$frame" 2>&1) || problem "test-lock failed: $(printf '%s' "$out" | tr '\n' ' ')"
 
-# 5. Every commit since base carries Spec: or Track: fast (GIT-1, WF-6).
+# 6. Every commit since base carries Spec: or Track: fast (GIT-1, WF-6).
 for sha in $(git rev-list "$base..HEAD"); do
   git log -1 --format=%B "$sha" | grep -Eq '^(Spec: |Track: fast)' ||
     problem "missing Spec:/Track: fast trailer: $(git log -1 --format='%h %s' "$sha")"

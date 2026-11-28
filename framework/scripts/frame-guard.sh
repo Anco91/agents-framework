@@ -7,6 +7,7 @@ script_dir=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 state_dir=${AGENTS_FW_STATE_DIR:-.agents-fw/.state}
 
 input=$(cat | tr '\r\n' '  ')
+[ -z "${CLAUDE_PROJECT_DIR:-}" ] || cd "$CLAUDE_PROJECT_DIR"
 tool=$(printf '%s' "$input" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_]*\)".*/\1/p')
 case "$tool" in Edit | Write | MultiEdit | NotebookEdit) ;; *) exit 0 ;; esac
 [ -f "$state_dir/active-frame" ] || exit 0

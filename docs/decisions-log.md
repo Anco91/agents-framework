@@ -99,3 +99,13 @@ One entry per decision: what, why, evidence. Newest last.
   directory already exists. CI traces showed two hooks holding a `mkdir` lock at once, which broke
   the ledger chain. Locks use bash's own `set -C` (`O_EXCL`) redirect instead, and are released
   explicitly rather than from an EXIT trap.
+- **End-to-end check (row 20)**: a real headless Claude Code session (cheap model, `acceptEdits`)
+  ran in a temporary project installed with `--hooks`.
+  - `frame-guard.sh` blocked a Write outside the Frame and allowed the Frame file.
+  - The ledger recorded 6 events with a valid chain.
+  - The seal reported tokens by class: about 126k billed for two writes, mostly cache.
+  - `gate.sh` passed.
+  - The run exposed a seal bug, now fixed: the `Run:` trailer named the transcript path.
+- **Real transcripts (row 20)**: `message.id` is not the first key, and subagents write separate
+  `subagents/agent-*.jsonl` files. In this session the subagents billed about 3.7M tokens, which
+  the main transcript does not include. `usage.sh` and `seal` now include them.

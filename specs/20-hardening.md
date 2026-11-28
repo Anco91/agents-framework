@@ -1,9 +1,9 @@
 ---
 id: 20-hardening
-status: in-progress
+status: done
 branch: feat/20-hardening
 tier: medium
-locked_at: ""
+locked_at: f31a13c
 locked_tests:
   - tests/test_hardening.sh
   - tests/fixtures/subagent.jsonl

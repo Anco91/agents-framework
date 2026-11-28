@@ -78,5 +78,8 @@ or in `ARCHITECTURE.md` > Decisions. **MAY** is an option. Cite rules by ID in r
   code: Frame complete; test lock plus a red run; then the block check, the test lock, a green run
   at HEAD on a clean tree, and `arch-check`; then `review.md` with `Verdict: approve`. Run tests with
   `phase.sh run-tests <frame> -- <cmd>`. The committed `docs/phases/<id>.jsonl` is the truth; the
-  front matter `phase:` is a mirror. CI runs `scripts/gate.sh <frame>`. The master status stays WF-2.
+  front matter `phase:` is a mirror. The Frame contract (paths, locked tests, `locked_at`,
+  `holdout_sha`, obligations) is frozen from `executing` on. CI runs `gate.sh` taken from the base
+  revision, re-runs the tests, and is the witness. The ledger only blocks rewrites, not appended
+  claims. The master status stays WF-2.
   Why: a phase written by the agent is a claim; a phase accepted by a script is a fact (DD11, DD12).

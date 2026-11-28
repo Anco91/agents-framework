@@ -41,6 +41,7 @@ assert_file_contains() {
 new_project() {
   TEST_ROOT=$(mktemp -d)
   trap 'rm -rf "$TEST_ROOT"' EXIT
+  unset CLAUDE_PROJECT_DIR
 }
 
 git_init() {
