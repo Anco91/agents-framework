@@ -10,8 +10,11 @@ seal_dir=${AGENTS_FW_SEAL_DIR:-docs/runs}
 max=${AGENTS_FW_LEDGER_MAX:-65536}
 zeros=0000000000000000000000000000000000000000000000000000000000000000
 
+lock_dir=''
+
 die() {
   printf 'ledger: %s\n' "$*" >&2
+  unlock
   exit 1
 }
 
@@ -59,15 +62,22 @@ run_file() {
   printf '%s/%s.jsonl' "$runs" "$1"
 }
 
+# Explicit release: an EXIT trap may also fire in command substitutions on some bash versions,
+# which would drop the lock while the holder still writes.
 lock() {
-  lock_dir="$1.lock"
   tries=0
-  until mkdir "$lock_dir" 2>/dev/null; do
+  until mkdir "$1.lock" 2>/dev/null; do
     tries=$((tries + 1))
-    [ "$tries" -lt 400 ] || die "lock timeout: $lock_dir"
+    [ "$tries" -lt 600 ] || die "lock timeout: $1.lock"
     sleep 0.05
   done
-  trap 'rmdir "$lock_dir" 2>/dev/null || true' EXIT
+  lock_dir="$1.lock"
+  trap 'unlock; exit 1' INT TERM
+}
+
+unlock() {
+  [ -z "$lock_dir" ] || rmdir "$lock_dir" 2>/dev/null || true
+  lock_dir=''
 }
 
 write_event() { # write_event <session> <payload-json>
@@ -84,6 +94,7 @@ write_event() { # write_event <session> <payload-json>
   fi
   ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   printf '{"seq":%s,"ts":"%s","prev":"%s","ev":%s}\n' "$seq" "$ts" "$prev" "$2" >>"$file"
+  unlock
 }
 
 cmd_hook() {
