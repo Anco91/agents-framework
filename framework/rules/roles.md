@@ -68,3 +68,12 @@ Four roles, defined by capability. The human checks only GIT-7 gates. Cite rules
   green (GIT-7) and reports in five lines. It decides (AUTO-1) and never writes production code or
   locked tests.
   Why: someone must own the direction so the human is not the tie-breaker.
+
+- **ROLE-12 MUST** — When the host `ponytail` skill is loaded, the Frame, the locked tests and the
+  sub-spec take precedence over it. Executor: apply its solution ladder (skip, reuse, stdlib,
+  installed dependency, minimum code) inside the Frame only; never edit a locked test to make a change
+  pass, write a test change request (ROLE-4); never use `ultra` mode. Advisor and PM may use `ultra` in
+  the kickoff to challenge scope before the Frame is written. Reviewer: `/ponytail-review` is an extra
+  over-engineering check on top of `procedures/review.md`, never a replacement. List `shortcut:`
+  comments in the handoff.
+  Why: ponytail cuts scope and fixes broken tests by itself; the Frame and locked tests are the contract.
