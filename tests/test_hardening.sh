@@ -93,6 +93,8 @@ mkdir -p "$t/main/subagents"
 cp "$TEST_DIR/fixtures/transcript.jsonl" "$t/main.jsonl"
 cp "$TEST_DIR/fixtures/subagent.jsonl" "$t/main/subagents/agent-1.jsonl"
 printf '{"session_id":"s5","transcript_path":"%s","hook_event_name":"Stop"}' "$t/main.jsonl" | bash $S/ledger.sh hook
-bash $S/ledger.sh seal s5 >/dev/null
+trailer=$(bash $S/ledger.sh seal s5)
+case "$trailer" in "Run: s5@"????????????) ;; *) fail "seal trailer names the session: $trailer" ;; esac
+assert_file_contains docs/runs/s5.summary 'session: s5'
 assert_file_contains docs/runs/s5.summary 'billed_total: 2818'
 assert_file_contains .agents-fw/adapters/claude/settings.example.json 'SubagentStop'
