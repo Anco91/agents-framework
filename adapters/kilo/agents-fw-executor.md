@@ -8,6 +8,9 @@ permission:
     "**/*.spec.*": "deny"
     "**/test_*.py": "deny"
     "tests/**": "deny"
+    ".agents-fw/holdout/**": "deny"
+  read:
+    ".agents-fw/holdout/**": "deny"
   bash: "allow"
 ---
 Start by reading `AGENTS.md` and `ARCHITECTURE.md` (CTX-1).

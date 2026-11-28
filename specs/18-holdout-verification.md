@@ -1,9 +1,9 @@
 ---
 id: 18-holdout-verification
-status: in-progress
+status: done
 branch: feat/18-holdout-verification
 tier: medium
-locked_at: ""
+locked_at: cc50ac6
 locked_tests:
   - tests/test_holdout.sh
 ---

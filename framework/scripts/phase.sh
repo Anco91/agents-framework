@@ -148,7 +148,20 @@ check() { # check <frame> <to>: exit 1 with a reason when the transition check f
       fi
       ;;
     done)
-      grep -q '^Verdict: approve' "$(dirname "$1")/review.md" 2>/dev/null || die 1 "review.md has no 'Verdict: approve'"
+      review="$(dirname "$1")/review.md"
+      grep -q '^Verdict: approve' "$review" 2>/dev/null || die 1 "review.md has no 'Verdict: approve'"
+      count=$(awk '/^#/ { s = ($0 ~ /^## Obligations[ \t]*$/); next } s && /^[0-9]+\. / { n++ } END { print n + 0 }' "$1")
+      n=1
+      while [ "$n" -le "$count" ]; do
+        grep -q "^O$n: pass" "$review" || die 1 "obligation O$n has no 'O$n: pass' in review.md"
+        n=$((n + 1))
+      done
+      expected=$(front holdout_sha "$1")
+      if [ -n "$expected" ]; then
+        event=$(last_event "$id" holdout)
+        [ "$(value exit "$event")" = 0 ] && [ "$(value sha "$event")" = "$expected" ] &&
+          [ "$(value head "$event")" = "$(head_sha)" ] || die 1 "no green holdout run of the sealed digest at HEAD (DD14)"
+      fi
       ;;
   esac
 }

@@ -443,6 +443,27 @@ Pourquoi ne pas « compresser » le contexte : avec le cache de préfixe, rééc
 plus cher qu'il ne fait gagner (voir `docs/design/harness-research.md` §3.4). La bonne mesure est
 le coût par sous-spec acceptée.
 
+## 14f. Tests held-out et obligations (TEST-9)
+
+```bash
+S=.agents-fw/scripts; F=openspec/changes/<id>/frame.md
+# Advisor : écrire .agents-fw/holdout/<id>/*, puis
+$S/holdout.sh seal $F                                   # holdout_sha: dans le front matter
+# Reviewer :
+$S/holdout.sh run $F -- sh -c 'for t in "$HOLDOUT_DIR"/*; do sh "$t" || exit 1; done'
+$S/holdout.sh publish $F                                # copie à côté du frame pour le commit
+```
+
+Fonctionnement :
+- `done` exige un run vert du digest scellé, au HEAD courant.
+- Si le Frame contient des `## Obligations` numérotées, `done` exige aussi une ligne
+  `O<n>: pass` par obligation dans `review.md`.
+- Le handoff affiche la ligne `Ledger:`, qui reprend ce que le journal a enregistré, et non ce que
+  l'agent affirme.
+
+Ce que ça garantit : les tests sont absents de l'arbre de travail et du diff. Les denies de
+lecture découragent l'Executor de les lire, sans le garantir.
+
 ## 15. Références
 
 | Sujet | Fichier |

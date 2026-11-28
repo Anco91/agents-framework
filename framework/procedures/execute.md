@@ -26,5 +26,5 @@ Rules: ROLE-2..4, CTX-1..4, TEST-5, GIT-1, SES-1, SES-2.
    `.agents-fw/scripts/gate.sh <frame>`. Push, open the PR from `templates/PR.md`, set status
    `review`, then hand off (SES-1).
 
-Never: edit a locked test, touch a file outside the Frame, search the whole workspace, add
+Never: read `.agents-fw/holdout/` (TEST-9), edit a locked test, touch a file outside the Frame, search the whole workspace, add
 `useEffect` to fetch or derive, write a date/form/validation helper by hand.

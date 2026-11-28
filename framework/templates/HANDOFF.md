@@ -24,6 +24,8 @@ Sub-spec: `{{SUB_SPEC}}` · Handoff: `{{PATH}}` · Rules: SES-1..5
 
 ## Tests
 
+{{LEDGER}}
+
 <!-- Command run and result. Locked tests untouched: `test-lock.sh` output. -->
 
 ## Blockers / risks

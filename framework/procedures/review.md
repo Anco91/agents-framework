@@ -5,6 +5,8 @@ Rules: ROLE-5, ROLE-10, GIT-2, GIT-7, every rule cited in the sub-spec.
 
 1. Read `AGENTS.md`, `ARCHITECTURE.md`, the sub-spec, then the PR diff. Not the whole repo.
 2. Mechanical checks (run them):
+   - `.agents-fw/scripts/gate.sh <frame>` → `gate: OK` (ledger, mirror, block check, test lock, trailers);
+   - `.agents-fw/scripts/holdout.sh run <frame> -- <test command on $HOLDOUT_DIR>` → green (TEST-9);
    - `.agents-fw/scripts/test-lock.sh <sub-spec>` → pass;
    - `.agents-fw/scripts/arch-check.sh` → pass;
    - project tests, lint, typecheck → pass.
@@ -23,5 +25,8 @@ Rules: ROLE-5, ROLE-10, GIT-2, GIT-7, every rule cited in the sub-spec.
    with no recorded reason is a blocking finding. Style missing from House style: add it to the list.
 7. Executor-proposed tests: accept or reject each (`write-tests.md`).
 8. Write findings as a list `RULE-ID — file:line — problem — fix`. Blocking = MUST rules.
-9. Verdict: approve, or request changes with the list. Hand off to the Executor with the list as
+9. Write `review.md` beside the frame: one `O<n>: pass|fail` line per obligation, then
+   `Verdict: approve` or `Verdict: changes`. On approval: `holdout.sh publish <frame>`, commit,
+   `phase.sh advance <frame> done`.
+10. Verdict: approve, or request changes with the list. Hand off to the Executor with the list as
    "Left" if changes are needed. On approval and green checks, merge (GIT-7).
