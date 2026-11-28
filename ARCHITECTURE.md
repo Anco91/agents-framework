@@ -35,6 +35,9 @@ Checked by `bash framework/scripts/arch-check.sh ARCHITECTURE.md`.
 | `framework/scripts/new-handoff.sh` | file | Handoff file generator |
 | `framework/scripts/test-lock.sh` | file | Locked-test integrity gate |
 | `framework/scripts/ledger.sh` | file | Hash-chained event ledger from host hooks; verify, seal, `Run:` trailer |
+| `framework/scripts/phase.sh` | file | Phase state machine: checked transitions, `run-tests`, `check-diff`, phase ledger |
+| `framework/scripts/gate.sh` | file | Fail-closed CI gate: phase ledger, mirror, block check, test lock, trailers |
+| `framework/scripts/frame-guard.sh` | file | PreToolUse tripwire: blocks Edit/Write outside the Frame while executing |
 | `framework/scripts/relay.sh` | file | Headless next-session loop from the latest handoff |
 | `framework/scripts/session-gauge.sh` | file | Tool-call counter, warns at the SES-2 limit |
 | `init.sh` | file | Installer and updater |

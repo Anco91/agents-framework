@@ -25,6 +25,7 @@ Cite rules by ID.
 - **TEST-4 MUST** — The Advisor's tests fail before execution. The sub-spec records the proof:
   command and short output (e.g. `vitest run src/domain/charge` → `6 failed`).
   Why: a test that already passes constrains nothing.
+  The red and green runs are recorded by `phase.sh run-tests <frame> -- <cmd>`, not by the agent.
 
 - **TEST-5 MUST** — The sub-spec header lists `locked_tests` (paths) and `locked_at` (SHA of the
   commit that locks them). `.agents-fw/scripts/test-lock.sh <sub-spec>` fails if any locked file

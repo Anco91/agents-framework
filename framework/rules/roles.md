@@ -17,6 +17,8 @@ Four roles, defined by capability. The human checks only GIT-7 gates. Cite rules
   expensive thinking goes; the tests make the frame executable.
 
 - **ROLE-2 MUST** — The Executor writes production code only, only in the files of the Frame.
+  Enforced by the block check on the git diff (`phase.sh check-diff`, `gate.sh`); `frame-guard.sh` is
+  an early tripwire on Edit/Write only.
   It MAY add tests, only in new files, listed under "Proposed by the Executor" in the sub-spec with
   status `pending-review`. The Advisor accepts them (they join `locked_tests`) or rejects them.
   Why: extra tests are welcome, but tests the Executor writes for its own code can pin a wrong
