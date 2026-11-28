@@ -17,6 +17,8 @@ Rules: TEST-1..7, ROLE-2, ROLE-3, GIT-3.
 5. Commit only the tests and stubs: `test(<scope>): lock tests for NN-slug`, trailer `Spec: …`.
 6. Put that commit's SHA in `locked_at` and the test paths in `locked_tests`. Commit the sub-spec.
 7. Run `.agents-fw/scripts/test-lock.sh specs/NN-slug.md`: it must pass.
+8. Held-out tests (TEST-9): write them in `.agents-fw/holdout/<id>/` (never committed now), then
+   `holdout.sh seal <frame>` and commit the frame. Number the Frame's `## Obligations`.
 
 Reviewing Executor-proposed tests: read each `pending-review` file; accept (add to `locked_tests`,
 new `locked_at`) or reject (delete the file, reason in the table). Test change requests: decide,

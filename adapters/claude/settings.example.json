@@ -6,7 +6,8 @@
       "Bash(ls -R:*)",
       "Bash(find .:*)",
       "Read(./.env)",
-      "Read(./.env.*)"
+      "Read(./.env.*)",
+      "Read(./.agents-fw/holdout/**)"
     ]
   },
   "hooks": {

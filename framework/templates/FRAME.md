@@ -6,12 +6,19 @@ branch: feat/<change-id>
 tier: medium
 locked_at:
 locked_tests: []
+holdout_sha:
 ---
 
 # Frame — <change-id>
 
 OpenSpec change `openspec/changes/<change-id>/`: goal in `proposal.md`, acceptance criteria in
 `specs/*/spec.md`, checklist in `tasks.md`. Rules: WF-3, WF-9, ROLE-1..4, TEST-1..5.
+
+## Obligations
+
+<!-- Numbered; the review answers each with `O<n>: pass|fail` (TEST-9). -->
+
+1. <observable obligation from the acceptance criteria>
 
 ## Frame
 

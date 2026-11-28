@@ -78,6 +78,22 @@ case "$id" in
     ;;
 esac
 
+ledger_facts() { # recorded facts from the phase ledger, never the agent's claim
+  phase_file="docs/phases/$id.jsonl"
+  [ -f "$phase_file" ] || { printf 'Ledger: no recorded run (use phase.sh run-tests)'; return 0; }
+  facts=''
+  for kind in tests holdout; do
+    line=$(grep -F "\"agents_fw\":\"$kind\"" "$phase_file" | tail -n 1)
+    [ -n "$line" ] || continue
+    code=$(printf '%s' "$line" | sed -n 's/.*"exit":\([0-9]*\).*/\1/p')
+    at=$(printf '%s' "$line" | sed -n 's/.*"head":"\([0-9a-f]\{0,12\}\).*/\1/p')
+    if [ "$code" = 0 ]; then word=green; else word="red (exit $code)"; fi
+    facts="$facts${facts:+; }$kind $word at ${at:-none}"
+  done
+  printf 'Ledger: %s' "${facts:-no recorded run (use phase.sh run-tests)}"
+}
+ledger_value=$(ledger_facts)
+
 template="$script_dir/../templates/HANDOFF.md"
 if [ ! -f "$template" ] || [ ! -r "$template" ]; then
   error "handoff template is missing or unreadable"
@@ -102,7 +118,7 @@ while [ -e "$created" ] || [ -L "$created" ]; do
 done
 temporary_file="$created.tmp.$$"
 handoff_date=$(date '+%Y-%m-%d %H:%M')
-if ! ID="$id" DATE="$handoff_date" SUB_SPEC="$sub_spec" PATH_VALUE="$created" awk '
+if ! ID="$id" DATE="$handoff_date" SUB_SPEC="$sub_spec" PATH_VALUE="$created" LEDGER="$ledger_value" awk '
   function replace_all(text, marker, value, result, position) {
     result = ""
     while ((position = index(text, marker)) > 0) {
@@ -116,6 +132,7 @@ if ! ID="$id" DATE="$handoff_date" SUB_SPEC="$sub_spec" PATH_VALUE="$created" aw
     line = replace_all(line, "{{DATE}}", ENVIRON["DATE"])
     line = replace_all(line, "{{SUB_SPEC}}", ENVIRON["SUB_SPEC"])
     line = replace_all(line, "{{PATH}}", ENVIRON["PATH_VALUE"])
+    line = replace_all(line, "{{LEDGER}}", ENVIRON["LEDGER"])
     print line
   }
 ' "$template" >"$temporary_file"; then

@@ -39,6 +39,7 @@ Checked by `bash framework/scripts/arch-check.sh ARCHITECTURE.md`.
 | `framework/scripts/gate.sh` | file | Fail-closed CI gate: phase ledger, mirror, block check, test lock, trailers |
 | `framework/scripts/frame-guard.sh` | file | PreToolUse tripwire: blocks Edit/Write outside the Frame while executing |
 | `framework/scripts/usage.sh` | file | Token usage by class from a host transcript; context size; optional cost |
+| `framework/scripts/holdout.sh` | file | Held-out tests outside the tree: seal digest, run, publish at review |
 | `framework/scripts/relay.sh` | file | Headless next-session loop from the latest handoff |
 | `framework/scripts/session-gauge.sh` | file | SES-2 gauge: context tokens (tool calls as fallback); PreToolUse hard cap; Stop guard |
 | `init.sh` | file | Installer and updater |
