@@ -95,3 +95,7 @@ One entry per decision: what, why, evidence. Newest last.
   "no orchestration engine that calls LLMs".
 - **Also**: the host `ponytail` skill is loaded like `caveman`. Frame, locked tests and sub-spec
   always take precedence over it (row 14b).
+- **Portability lesson (row 16)**: on Ubuntu 26.04, uutils `mkdir` does not fail atomically when the
+  directory already exists. CI traces showed two hooks holding a `mkdir` lock at once, which broke
+  the ledger chain. Locks use bash's own `set -C` (`O_EXCL`) redirect instead, and are released
+  explicitly rather than from an EXIT trap.
