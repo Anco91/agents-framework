@@ -68,8 +68,8 @@ commit 'feat: regress'
 assert_eq 1 "$(code_of bash "$S/phase.sh" advance "$frame" 'done')" "holdout not green at HEAD"
 assert_file_contains "$TEST_ROOT/out" 'holdout'
 assert_eq 1 "$(code_of run_holdout)" "holdout red"
-git revert -q --no-edit HEAD
-git commit -q --amend -m 'revert regress' -m 'Spec: openspec/changes/c1/frame.md'
+printf 'echo a\n' >src/a.sh
+commit 'fix: restore a'
 run_holdout >/dev/null
 bash "$S/phase.sh" advance "$frame" 'done' >/dev/null
 
