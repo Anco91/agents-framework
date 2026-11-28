@@ -4,6 +4,7 @@ Use when: a change is proposed and about to be applied (not for fast-track). Rol
 Rules: AUTO-1, AUTO-3, AUTO-4, AUTO-6.
 
 One round, written, no human. Output: a `## Kickoff` section in `openspec/changes/<id>/design.md`.
+`tier: small`: skip steps 1-3; write one `Decision:` line (step 4) and go to step 5 (AUTO-4).
 
 1. **Product voice** (3-5 lines): is this the smallest slice that gives a visible result? What is
    explicitly out of scope? Which later row does it unblock?

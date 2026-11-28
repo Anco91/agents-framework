@@ -464,6 +464,24 @@ Fonctionnement :
 Ce que ça garantit : les tests sont absents de l'arbre de travail et du diff. Les denies de
 lecture découragent l'Executor de les lire, sans le garantir.
 
+## 14g. Mesurer le déterminisme (run-report)
+
+On lance N fois la même sous-spec, chaque fois dans un clone propre avec les hooks installés,
+puis :
+
+```bash
+.agents-fw/scripts/run-report.sh run1/ run2/ run3/ run4/ run5/
+```
+
+Le rapport donne :
+- `decision_agreement` : la part des runs qui finissent dans la même phase ;
+- `tool_set_agreement` et `tool_sequence_agreement` : la part des runs qui utilisent les mêmes
+  outils, et dans le même ordre ;
+- `billed_tokens_per_success` : les tokens de tous les runs, divisés par le nombre de runs acceptés.
+
+Une décision stable avec une trajectoire variable est normale (2601.15322). Ce qui compte, c'est
+la décision et le coût par succès. Protocole du pilote : `docs/design/pilot-protocol.md`.
+
 ## 15. Références
 
 | Sujet | Fichier |
