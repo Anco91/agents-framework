@@ -8,6 +8,7 @@ locked_tests:
   - tests/test_usage.sh
   - tests/test_token_gauge.sh
   - tests/fixtures/transcript.jsonl
+  - tests/test_hooks_install.sh
 ---
 
 # 17 — Token usage per accepted sub-spec, token gauge and hard cap
@@ -60,4 +61,5 @@ calls. Enforce a hard cap where a hook can actually block.
 Model slugs and prices in `framework/` or `adapters/`, a raised budget, `tests/test_session_gauge.sh`.
 
 ## Tests
-Locked: `tests/test_usage.sh`, `tests/test_token_gauge.sh`, `tests/fixtures/transcript.jsonl`.
+Locked: `tests/test_usage.sh`, `tests/test_token_gauge.sh`, `tests/fixtures/transcript.jsonl`,
+`tests/test_hooks_install.sh`.
