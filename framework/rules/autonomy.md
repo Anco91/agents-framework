@@ -23,7 +23,8 @@ rest. Cite rules by ID.
 
 - **AUTO-4 MUST** — Before applying a change, the PM holds one kickoff (`procedures/kickoff.md`): a
   Product, an Architect and a Skeptic voice, each in a few lines, then the PM decides. One round, no
-  debate. Fast-track skips it.
+  debate. Fast-track skips it. A `tier: small` slice skips the voices: the PM writes one `Decision:`
+  line. The full kickoff stays for `medium` and after a routed blocker (AUTO-5).
   Why: five minutes of disagreement on paper is cheaper than a wrong slice.
 
 - **AUTO-5 MUST** — Blockers are routed, not escalated to the human:

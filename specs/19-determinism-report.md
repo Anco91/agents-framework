@@ -1,9 +1,9 @@
 ---
 id: 19-determinism-report
-status: in-progress
+status: review
 branch: feat/19-determinism-report
 tier: medium
-locked_at: ""
+locked_at: 19aa920
 locked_tests:
   - tests/test_run_report.sh
 ---

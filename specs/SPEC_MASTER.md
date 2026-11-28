@@ -52,4 +52,4 @@ can implement a slice without searching the workspace, and a strong Advisor keep
 | 16 | `specs/16-phase-gates.md` | Phase state machine, git-diff block check, `gate.sh`, `frame-guard.sh` tripwire | done | — |
 | 17 | `specs/17-token-usage.md` | Token usage per class and per accepted sub-spec; PreToolUse hard cap; CTX-9/10 | done | — |
 | 18 | `specs/18-holdout-verification.md` | Held-out tests outside the tree, obligations checklist, ledger-verified claims | done | — |
-| 19 | `specs/19-determinism-pilot.md` | Conditional kickoff, `run-report.sh`, measured pilot, release 1.1.0 | draft | — |
+| 19 | `specs/19-determinism-report.md` | Conditional kickoff, `run-report.sh`, measured pilot, release 1.1.0 | review | — |
