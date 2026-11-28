@@ -20,7 +20,7 @@ error() {
 }
 
 usage() {
-  error "usage: init.sh install|update <project> [--force] [--host <list>] | init.sh adopt <project> [--host <list>] [--apply] | init.sh hosts"
+  error "usage: init.sh install|update <project> [--force] [--host <list>] [--hooks] | init.sh adopt <project> [--host <list>] [--apply] | init.sh hosts"
 }
 
 normalize_host_list() {
@@ -568,6 +568,20 @@ create_project_file() {
   printf 'created  %s\n' "$relative_path"
 }
 
+install_claude_hooks() { # project-owned once created: never edits an existing settings file
+  check_path_links .claude || return 1
+  check_path_links .claude/settings.json || return 1
+  if [ -e "$PROJECT/.claude/settings.json" ]; then
+    printf 'unchanged  .claude/settings.json (merge hooks by hand from .agents-fw/adapters/claude/settings.example.json)\n'
+    return 0
+  fi
+  mkdir -p "$PROJECT/.claude" 2>/dev/null || {
+    error "cannot create .claude"
+    return 1
+  }
+  create_project_file "$SCRIPT_DIR/adapters/claude/settings.example.json" .claude/settings.json
+}
+
 create_project_files() {
   mkdir -p "$PROJECT/specs" "$PROJECT/docs/handoffs" 2>/dev/null || {
     error "cannot create project directories"
@@ -810,6 +824,7 @@ main() {
   OLD_HOSTS=''
   HOSTS_SPECIFIED=0
   APPLY=0
+  HOOKS=0
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --force)
@@ -832,6 +847,14 @@ main() {
         HOSTS=$NORMALIZED_HOSTS
         HOSTS_SPECIFIED=1
         shift 2
+        ;;
+      --hooks)
+        [ "$action" != adopt ] && [ "$HOOKS" -eq 0 ] || {
+          usage
+          return 1
+        }
+        HOOKS=1
+        shift
         ;;
       --apply)
         [ "$action" = adopt ] && [ "$APPLY" -eq 0 ] || {
@@ -880,6 +903,10 @@ main() {
     HOSTS=$OLD_HOSTS
   fi
   validate_host_sources || return 1
+  if [ "$HOOKS" -eq 1 ] && ! host_is_selected claude; then
+    error "--hooks needs the claude host (--host claude)"
+    return 1
+  fi
   validate_managed_block || return 1
   mkdir -p "$PROJECT/.agents-fw" 2>/dev/null || {
     error "cannot create .agents-fw"
@@ -905,6 +932,9 @@ main() {
   write_managed_block || return 1
   create_project_files || return 1
   write_manifest || return 1
+  if [ "$HOOKS" -eq 1 ]; then
+    install_claude_hooks || return 1
+  fi
   if host_is_selected kilo; then
     printf 'Kilo model configuration example: .agents-fw/adapters/kilo/kilo.jsonc.example\n'
   fi

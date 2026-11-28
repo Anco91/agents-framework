@@ -419,6 +419,30 @@ Points clés :
 - `frame-guard.sh` n'est qu'un tripwire sur les Edit/Write.
 - Pour la CI d'un projet, ajouter un job : `.agents-fw/scripts/gate.sh <frame> --base origin/main`.
 
+## 14e. Tokens, coût et plafond (CTX-9, CTX-10, SES-2)
+
+```bash
+.agents-fw/scripts/usage.sh <transcript.jsonl>     # input, cache_creation, cache_read, output, context
+AGENTS_FW_PRICE='3,3.75,0.3,15' .agents-fw/scripts/usage.sh <transcript>   # + cost (vos prix, par million)
+init.sh install <projet> --host claude --hooks     # crée .claude/settings.json s'il n'existe pas
+```
+
+La mesure :
+- Le transcript Claude est dédoublonné par message.
+- Si le transcript est absent ou illisible, la valeur est `unknown`. Rien n'est estimé.
+- Le résumé scellé d'une session (`ledger.sh seal`) contient une section `tokens:`.
+
+La gauge :
+- `AGENTS_FW_TOKEN_LIMIT` vaut 100000 par défaut. À cette taille de contexte, la gauge affiche
+  `HANDOFF NOW`.
+- Au-delà de la limite plus 20 %, le hook PreToolUse bloque tout, sauf l'écriture et le commit
+  du handoff.
+- Le hook Stop refuse de finir le tour tant qu'aucun handoff plus récent n'existe.
+
+Pourquoi ne pas « compresser » le contexte : avec le cache de préfixe, réécrire l'historique coûte
+plus cher qu'il ne fait gagner (voir `docs/design/harness-research.md` §3.4). La bonne mesure est
+le coût par sous-spec acceptée.
+
 ## 15. Références
 
 | Sujet | Fichier |

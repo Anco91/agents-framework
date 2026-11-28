@@ -173,6 +173,11 @@ cmd_seal() {
     count_by hook_event_name "$file"
     printf 'tools:\n'
     count_by tool_name "$file"
+    transcript=$(grep -o '"transcript_path":"[^"]*"' "$file" | tail -n 1 | sed 's/.*:"//; s/"$//')
+    if [ -n "$transcript" ]; then
+      printf 'tokens:\n'
+      bash "$(dirname "$0")/usage.sh" "$transcript" | sed 's/^/  /'
+    fi
   } >"$tmp"
   mv "$tmp" "$out"
   printf 'Run: %s@%s\n' "$1" "$(printf '%s' "$head" | cut -c 1-12)"

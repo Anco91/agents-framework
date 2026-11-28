@@ -38,8 +38,9 @@ Checked by `bash framework/scripts/arch-check.sh ARCHITECTURE.md`.
 | `framework/scripts/phase.sh` | file | Phase state machine: checked transitions, `run-tests`, `check-diff`, phase ledger |
 | `framework/scripts/gate.sh` | file | Fail-closed CI gate: phase ledger, mirror, block check, test lock, trailers |
 | `framework/scripts/frame-guard.sh` | file | PreToolUse tripwire: blocks Edit/Write outside the Frame while executing |
+| `framework/scripts/usage.sh` | file | Token usage by class from a host transcript; context size; optional cost |
 | `framework/scripts/relay.sh` | file | Headless next-session loop from the latest handoff |
-| `framework/scripts/session-gauge.sh` | file | Tool-call counter, warns at the SES-2 limit |
+| `framework/scripts/session-gauge.sh` | file | SES-2 gauge: context tokens (tool calls as fallback); PreToolUse hard cap; Stop guard |
 | `init.sh` | file | Installer and updater |
 | `framework/core.md` | file | Managed project block |
 | `framework/templates/` | folder | Project document templates |

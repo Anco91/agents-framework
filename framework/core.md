@@ -39,6 +39,8 @@ Then only the files of the sub-spec's Frame. Never list or search the whole work
 - Feature (WF-9): OpenSpec by default: explore → propose (proposal, deltas, design, tasks) + `frame.md`
   → tests locked → apply → review → archive → PR → handoff. A sub-spec is an OpenSpec change
   (`openspec/changes/<id>/`); scripts take its `frame.md`. One change = one branch = one PR = one session.
+- Phases (WF-10): only through `.agents-fw/scripts/phase.sh advance <frame> <to>`; tests run through
+  `phase.sh run-tests`; CI runs `gate.sh <frame>`. A phase you state is a claim; a phase the script accepts is a fact.
 - Fast-track (WF-5): ≤ 3 files, no new module/public file/schema/migration/route/dependency, no
   business rule change, no locked test. Commit with trailer `Track: fast` (WF-6). Otherwise sub-spec.
 
@@ -71,13 +73,15 @@ Advisor/PM. The only stops are the GIT-7 gates. Entry: `.agents-fw/procedures/pm
 ## Handoff (SES-1..5)
 
 Hand off and stop when: a sub-spec is delivered (pushed + PR); same error 3 times; file outside the
-Frame needed; locked test looks wrong; ~30 exchanges; ~40 tool calls; context gauge ≥ 60 %; asked.
+Frame needed; locked test looks wrong; ~30 exchanges; ~40 tool calls; context at the token limit; asked.
+Keep the prefix stable: never edit loaded rules mid-session, never trim earlier output (CTX-9).
 
 1. `.agents-fw/scripts/new-handoff.sh <sub-spec>` → prints the handoff path. Fill it.
 2. Update the master index row and the sub-spec "Handoffs" section; commit.
 3. End with the resume block from `.agents-fw/procedures/handoff.md`, filled, nothing after it.
 
-Never compact a long session; hand off and start fresh (SES-6). Unattended: the human starts
+Never compact a long session; hand off and start fresh (SES-6). Hooks write the run ledger, never
+you; the last commit carries `Run:` from `ledger.sh seal <session>` (GIT-1). Unattended: the human starts
 `.agents-fw/scripts/relay.sh` once; it opens each next session from the handoff (SES-9).
 
 ## Where to look

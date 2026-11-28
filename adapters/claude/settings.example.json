@@ -21,7 +21,8 @@
         "matcher": ".*",
         "hooks": [
           { "type": "command", "command": ".agents-fw/scripts/ledger.sh hook" },
-          { "type": "command", "command": ".agents-fw/scripts/frame-guard.sh" }
+          { "type": "command", "command": ".agents-fw/scripts/frame-guard.sh" },
+          { "type": "command", "command": ".agents-fw/scripts/session-gauge.sh --pre" }
         ]
       }
     ],
@@ -35,7 +36,12 @@
       }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": ".agents-fw/scripts/ledger.sh hook" }] }
+      {
+        "hooks": [
+          { "type": "command", "command": ".agents-fw/scripts/ledger.sh hook" },
+          { "type": "command", "command": ".agents-fw/scripts/session-gauge.sh --stop" }
+        ]
+      }
     ]
   }
 }
