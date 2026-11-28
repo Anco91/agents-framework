@@ -28,9 +28,9 @@ make_run() { # make_run <dir> <final phase> <tools...>: one clone with a session
   )
 }
 
-make_run "$TEST_ROOT/r1" done Read Edit Bash
-make_run "$TEST_ROOT/r2" done Read Edit Bash
-make_run "$TEST_ROOT/r3" done Edit Read Bash
+make_run "$TEST_ROOT/r1" 'done' Read Edit Bash
+make_run "$TEST_ROOT/r2" 'done' Read Edit Bash
+make_run "$TEST_ROOT/r3" 'done' Edit Read Bash
 make_run "$TEST_ROOT/r4" blocked Read Grep
 
 out=$(bash "$report" "$TEST_ROOT/r1" "$TEST_ROOT/r2" "$TEST_ROOT/r3" "$TEST_ROOT/r4")
