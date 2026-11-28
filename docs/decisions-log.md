@@ -80,3 +80,18 @@ One entry per decision: what, why, evidence. Newest last.
 - **SES-2 thresholds**: kept at ~30 exchanges and ~40 tool calls. The Executor session stayed far below
   both; lowering them would force handoffs inside one small slice.
 - **Release**: `VERSION` 1.0.0 after the pilot, with the `lint-docs` fix.
+
+## 2026-11-28 — Harness engineering (spec v4.2, approved by Anco)
+
+- **What**: the framework governs the host with a control plane: a hash-chained event ledger written
+  by hooks, a phase state machine, a git-diff block check, token usage per accepted sub-spec, held-out
+  acceptance tests, and a measured determinism report. Rows 14–19 in `specs/SPEC_MASTER.md`.
+- **Why**: LLM output cannot be made deterministic (temperature 0 is not reproducible, and providers
+  have withdrawn it). Control flow, verifiers and records can be. An agent's own claims and log are
+  hearsay. Token cuts raise cost under prefix caching.
+- **Evidence**: 33 arXiv papers, with a rigor verdict for each and the gaps between abstract and
+  body, in `docs/design/harness-research.md`.
+- **Revised**: DD8 (git stays the durable record and gains a sealed ledger). The non-goal is now
+  "no orchestration engine that calls LLMs".
+- **Also**: the host `ponytail` skill is loaded like `caveman`. Frame, locked tests and sub-spec
+  always take precedence over it (row 14b).

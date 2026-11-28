@@ -34,6 +34,6 @@ bash framework/scripts/lint-docs.sh                           # docs budgets, ru
 | `framework/rules/` | WF, ROLE, SES, TEST, CTX, GIT rules |
 | `framework/standards/` | ARCH, BE, FE, LIB, TypeScript, Python + reference code |
 | `framework/procedures/`, `framework/templates/` | Step-by-step guides and templates |
-| `framework/scripts/` | `test-lock.sh`, `arch-check.sh`, `new-handoff.sh`, `lint-docs.sh` |
+| `framework/scripts/` | `test-lock.sh`, `arch-check.sh`, `new-handoff.sh`, `lint-docs.sh`, `session-gauge.sh`, `relay.sh` |
 | `adapters/` | Per-host files (`claude`, `kilo`, `aider`, `skills`) |
-| `docs/design/` | Validated spec v4.1, plan, v3 audit |
+| `docs/design/` | Validated spec v4.2, plan, v3 audit, harness research review |

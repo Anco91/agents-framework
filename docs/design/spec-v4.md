@@ -1,6 +1,7 @@
 # Spec master — dépôt `agents-framework`
 
-Date : 2026-11-22 · Version : v4.1 · Statut : validée par Anco (2026-11-22)
+Date : 2026-11-22 · Version : v4.2 · Statut : validée par Anco (v4.1 le 2026-11-22, v4.2 le 2026-11-28)
+v4.2 : harness engineering (DD8 révisée, DD11–DD14). Preuves : `docs/design/harness-research.md`.
 Remplace la v3 (GLM 5.3 Flash / Copilot). Audit des écarts : `docs/design/audit-spec-v3.md`.
 
 ## 1. Intent
@@ -34,7 +35,8 @@ Objectifs :
 
 Non-objectifs :
 - Aucun appel réseau, aucune clé API, aucun slug ni prix de modèle figé.
-- Pas de moteur d'orchestration : le framework est du texte et des scripts courts.
+- Pas de moteur d'orchestration qui appelle des LLM : le framework est du texte et des scripts courts.
+  Il gouverne l'hôte (plan de contrôle : machine d'états, gates, ledger) sans le remplacer (v4.2).
 - Pas de recopie des skills personnelles d'Anco (caveman, superpowers, Matt Pocock).
 - Pas de remplacement d'OpenSpec dans `mbongo` (coexistence : voir §11 Q2).
 
@@ -68,7 +70,11 @@ Anti-objectifs :
 | DD5 | L'Advisor mène, l'Executor exécute | Dans `mbongo`, l'advisor est un sous-agent en lecture seule appelé par le coder : il ne peut pas écrire de tests |
 | DD6 | Verrou des tests vérifié par git (`test-lock.sh`), pas seulement par une phrase | Une règle en prose ne retient pas un modèle Flash |
 | DD7 | Un fichier de handoff par session, nommé par sous-spec et horodatage | Plusieurs handoffs coexistent ; la reprise nomme le bon |
-| DD8 | Pas de YAML de traçabilité : git + trailers de commit | Git versionne déjà ; `git log --grep` suffit pour l'audit |
+| DD8 | Git + trailers restent l'enregistrement durable ; s'y ajoute un ledger d'événements écrit par les hooks (jamais par le modèle), chaîné par hash, scellé et référencé par le trailer `Run:` (v4.2) | L'agent qui écrit son propre journal n'est qu'un témoin par ouï-dire (2609.32495, 2605.29442) ; git seul ne voit ni les appels d'outils ni les tests lancés |
+| DD11 | Machine d'états des phases (`phase.sh`) ; la source de vérité est le ledger, le front matter n'est qu'un miroir | Le contrôle en code bat la prose (2403.11322, 2607.08028) ; un statut écrit par l'agent se falsifie |
+| DD12 | La garantie du Frame est un block check sur le diff git (`gate.sh`) ; les hooks ne sont que des tripwires | L'orchestrateur qui juge ses checks est la faille n°1 (2611.05094) ; Bash contourne les hooks |
+| DD13 | Métrique : coût par sous-spec acceptée, par classe de tokens ; préfixe stable, jamais de retrait de contexte | Tokens ≠ coût sous cache de préfixe (2607.12161, 2611.22238) |
+| DD14 | Tests d'acceptation held-out hors de l'arbre de travail, hash dans le Frame, exigés pour `done` | Les agents saturent les tests visibles (2605.21384) |
 | DD9 | Les règles du catalogue (§6) sont rédigées par l'Advisor (modèle fort), jamais par l'Executor | Le contenu des règles est l'actif ; le confier au Flash, c'est la dérive à éviter |
 | DD10 | Profil d'architecture par défaut léger (modulaire type NestJS + fonctions pures), escalade documentée | Non dogmatique : la structure suit la complexité |
 
