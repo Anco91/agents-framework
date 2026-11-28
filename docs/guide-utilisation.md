@@ -352,6 +352,27 @@ Ce dépôt est lui-même un projet pilote :
 Les scripts sont lancés directement depuis `framework/scripts/`, sans copie `.agents-fw/` : la
 source de vérité reste `framework/`.
 
+## 14b. Skill `ponytail` (code minimal)
+
+Le bloc géré charge le skill `ponytail` de l'hôte s'il est installé, comme `caveman`. Il n'est pas
+copié dans le framework.
+
+Installation pour Claude Code :
+
+```text
+/plugin marketplace add DietrichGebert/ponytail
+/plugin install ponytail@ponytail
+```
+
+Pour les autres hôtes, copier son `AGENTS.md` dans les règles du projet, hors du bloc géré.
+
+La règle ROLE-12 fixe les priorités : le Frame, les tests verrouillés et la sous-spec passent avant
+ponytail.
+- L'Executor applique l'échelle de solutions de ponytail à l'intérieur du Frame. Il n'utilise
+  jamais le mode `ultra`.
+- Le reviewer peut lancer `/ponytail-review` en plus de sa revue habituelle.
+- Les benchmarks du projet ponytail sont auto-déclarés. Ils seront mesurés lors du pilote (row 19).
+
 ## 15. Références
 
 | Sujet | Fichier |

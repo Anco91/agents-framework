@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: se
 Sub-specs 02 to 07 and 09 are delivered; 08 was dropped (the Decisions table is the changes log).
 
 ### Added
+- Minimal code (14b): `core.md` and the Claude adapter load the host `ponytail` skill when it exists; ROLE-12 makes the Frame, locked tests and sub-spec take precedence (no `ultra` for the Executor, `/ponytail-review` is additive). Not vendored.
+- Harness engineering research (14): `docs/design/harness-research.md` (33 papers), spec v4.2 (DD8 revised, DD11–DD14).
 - Terse chat by default (13): `core.md` > Voice and the Claude adapter load the `caveman` skill at session start when it exists; chat only.
 - Session relay (12): `scripts/relay.sh` starts each next session headless from the latest handoff (`AGENTS_FW_RELAY_CMD`, no default, no permission bypass); `Stop:` line in the resume block; SES-9.
 - Autonomous team (11): `rules/autonomy.md` (AUTO-1..6), ROLE-11 PM, `procedures/kickoff.md`, `procedures/pm-loop.md`, Claude agent `agents-fw-pm`. The human no longer validates or chooses; WF-1, WF-7, ROLE-3, ROLE-4 route to the PM/Advisor. GIT-7 gates unchanged.

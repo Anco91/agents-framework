@@ -47,7 +47,7 @@ can implement a slice without searching the workspace, and a strong Advisor keep
 | 12 | `specs/12-session-relay.md` | `relay.sh`: start the next session from the latest handoff, headless | done | — |
 | 13 | `fast-track` (PR 23) | Terse chat replies, `caveman` skill loaded by default | done | — |
 | 14 | `specs/14-harness-research.md` | Literature review (33 papers) and spec v4.2: DD8 revised, DD11–DD14 | done | — |
-| 14b | `fast-track` | Host `ponytail` skill loaded like caveman; Frame and locked tests take precedence | draft | — |
+| 14b | `fast-track` | Host `ponytail` skill loaded like caveman; Frame and locked tests take precedence | done | — |
 | 15 | `specs/15-event-ledger.md` | Hash-chained event ledger written by hooks; seal and `Run:` trailer | draft | — |
 | 16 | `specs/16-phase-gates.md` | Phase state machine, git-diff block check, `gate.sh`, `frame-guard.sh` tripwire | draft | — |
 | 17 | `specs/17-token-usage.md` | Token usage per class and per accepted sub-spec; PreToolUse hard cap; CTX-9/10 | draft | — |
