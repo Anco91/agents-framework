@@ -15,9 +15,12 @@ Short sessions with a written handoff are cheaper and more reliable. Cite rules 
   - a locked test looks wrong (ROLE-3);
   - about 30 exchanges in the conversation (human messages + agent answers);
   - about 40 tool calls in the session;
-  - the host's context gauge shows 60 % or more, when it has one;
+  - the context reaches `AGENTS_FW_TOKEN_LIMIT` (`session-gauge.sh` reads it from the transcript),
+    or the host's own gauge shows 60 % or more;
   - the human asks.
-  Projects tune these thresholds in `ARCHITECTURE.md` > Decisions.
+  Projects tune these thresholds in `ARCHITECTURE.md` > Decisions. Above the limit plus 20 %, the
+  PreToolUse hook blocks everything except handoff work. The Stop hook refuses to end the turn until
+  a newer handoff exists.
   Why: these are observable. "When the context feels full" is not.
 
 ## How to hand off

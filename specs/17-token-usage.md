@@ -1,9 +1,9 @@
 ---
 id: 17-token-usage
-status: in-progress
+status: done
 branch: feat/17-token-usage
 tier: medium
-locked_at: ""
+locked_at: 267147e
 locked_tests:
   - tests/test_usage.sh
   - tests/test_token_gauge.sh

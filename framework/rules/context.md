@@ -40,3 +40,15 @@ Context is the first cost. Read little, read the right thing, never scan. Cite r
   or LSP / Serena (CTX-6), then a search limited to a declared folder (CTX-2), then Context7 or the
   official docs for library APIs (CTX-7). Move to the next step only when the previous one fails.
   Why: each step costs more context than the one before it.
+
+- **CTX-9 MUST** — Keep the prompt prefix stable. Do not edit `AGENTS.md`, rules or the sub-spec
+  mid-session. Do not remove, mask or summarise earlier tool output to save tokens. Keep the context
+  append-only and start a fresh session at the SES-2 limit instead.
+  Why: under prefix caching, rewriting earlier context turns cheap cache reads into new cache writes.
+  Token cuts then raised the bill by 7 to 116 % (2607.12161, 2611.22238).
+
+- **CTX-10 MUST** — Judge cost per accepted sub-spec, by token class (input, cache write, cache
+  read, output), with `scripts/usage.sh` or the `tokens:` section of the sealed run summary. Never
+  judge it by raw token counts.
+  Why: token count and billed cost correlate weakly (r = 0.15), and the same task can vary 30x
+  between runs (2604.22750).
