@@ -34,6 +34,7 @@ Checked by `bash framework/scripts/arch-check.sh ARCHITECTURE.md`.
 | `framework/scripts/lint-docs.sh` | file | Line budgets, rule IDs, links, handoff block |
 | `framework/scripts/new-handoff.sh` | file | Handoff file generator |
 | `framework/scripts/test-lock.sh` | file | Locked-test integrity gate |
+| `framework/scripts/ledger.sh` | file | Hash-chained event ledger from host hooks; verify, seal, `Run:` trailer |
 | `framework/scripts/relay.sh` | file | Headless next-session loop from the latest handoff |
 | `framework/scripts/session-gauge.sh` | file | Tool-call counter, warns at the SES-2 limit |
 | `init.sh` | file | Installer and updater |

@@ -1,9 +1,9 @@
 ---
 id: 15-event-ledger
-status: in-progress
+status: done
 branch: feat/15-event-ledger
 tier: medium
-locked_at: ""
+locked_at: 89360da
 locked_tests:
   - tests/test_ledger.sh
 ---

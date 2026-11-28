@@ -10,13 +10,29 @@
     ]
   },
   "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": ".agents-fw/scripts/ledger.sh hook" }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": ".agents-fw/scripts/ledger.sh hook" }] }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [{ "type": "command", "command": ".agents-fw/scripts/ledger.sh hook" }]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": ".*",
         "hooks": [
+          { "type": "command", "command": ".agents-fw/scripts/ledger.sh hook" },
           { "type": "command", "command": ".agents-fw/scripts/session-gauge.sh --hook" }
         ]
       }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": ".agents-fw/scripts/ledger.sh hook" }] }
     ]
   }
 }

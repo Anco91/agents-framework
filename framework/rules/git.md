@@ -1,10 +1,14 @@
 # Git rules (GIT)
 
-Git is the audit log. No side journal. Cite rules by ID.
+Git is the durable audit log. Hooks may add a sealed event ledger (`scripts/ledger.sh`); the model
+never writes it. Cite rules by ID.
 
 - **GIT-1 MUST** — One sub-spec = one branch `feat/<id>-<slug>` (or `fix/`, `chore/`) = one PR.
   Commits follow Conventional Commits and carry the trailer `Spec: specs/<id>-<slug>.md`.
-  Why: `git log --grep "Spec: specs/03"` returns the whole history of a feature.
+  When a session ledger exists, the last commit of the session also carries the trailer printed by
+  `ledger.sh seal <session>`: `Run: <session>@<head12>`, and adds the `docs/runs/<session>.summary`.
+  Why: `git log --grep "Spec: specs/03"` returns the whole history of a feature; `Run:` anchors the
+  ledger head in git, so a rewritten ledger no longer matches.
   ```
   feat(charges): filter charges by period
 
