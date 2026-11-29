@@ -1,9 +1,9 @@
 ---
 id: 21-host-skills
-status: in-progress
+status: done
 branch: feat/21-host-skills
 tier: small
-locked_at: ""
+locked_at: 7caacd4
 locked_tests:
   - tests/test_host_skills.sh
 ---

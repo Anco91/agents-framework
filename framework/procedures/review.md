@@ -20,13 +20,15 @@ Rules: ROLE-5, ROLE-10, GIT-2, GIT-7, every rule cited in the sub-spec.
    - frontend: no fetch/derive effects (FE-3), state placement (FE-4), no repeated inline JSX (FE-9),
      form kit and structures used (FE-6, FE-7);
    - functions first, size, naming (ARCH-4, ARCH-5, ARCH-7).
-6. House style (ROLE-10): open the Frame's style exemplar and `ARCHITECTURE.md` > House style. For each
+6. UI change: run the app, check each screen with `agent-browser` against the acceptance criteria and
+   `DESIGN.md` (SKL-2, SKL-3); attach the screenshot path to the findings.
+7. House style (ROLE-10): open the Frame's style exemplar and `ARCHITECTURE.md` > House style. For each
    new or changed file compare structure, naming, error handling, imports, comments and layout. A gap
    with no recorded reason is a blocking finding. Style missing from House style: add it to the list.
-7. Executor-proposed tests: accept or reject each (`write-tests.md`).
-8. Write findings as a list `RULE-ID — file:line — problem — fix`. Blocking = MUST rules.
-9. Write `review.md` beside the frame: one `O<n>: pass|fail` line per obligation, then
+8. Executor-proposed tests: accept or reject each (`write-tests.md`).
+9. Write findings as a list `RULE-ID — file:line — problem — fix`. Blocking = MUST rules.
+10. Write `review.md` beside the frame: one `O<n>: pass|fail` line per obligation, then
    `Verdict: approve` or `Verdict: changes`. On approval: `holdout.sh publish <frame>`, commit,
    `phase.sh advance <frame> done`.
-10. Verdict: approve, or request changes with the list. Hand off to the Executor with the list as
+11. Verdict: approve, or request changes with the list. Hand off to the Executor with the list as
    "Left" if changes are needed. On approval and green checks, merge (GIT-7).

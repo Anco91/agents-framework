@@ -27,6 +27,7 @@ Checked by `.agents-fw/scripts/arch-check.sh`.
 ## House style
 
 <!-- The project's own style. The Executor copies it, the Reviewer checks it (ROLE-10). -->
+<!-- Visual tokens and UI rules: `DESIGN.md` at the root (SKL-3, `templates/DESIGN.md`). -->
 <!-- Exemplars are registry paths: 2 to 5 files that show how code is written here, one per layer. -->
 | Layer | Exemplar | What it shows |
 |---|---|---|
