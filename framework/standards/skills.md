@@ -29,13 +29,15 @@ user guide.
   Why: one written visual contract cut off-brand failures from 91 to 39 in Vercel's agent evals. Two
   token systems drift apart, and imitating a real brand is a trademark risk.
 
-- **SKL-4 MAY** — `graphify` is **experimental** until the row 22 spike measures it. If used:
+- **SKL-4 MAY** — `graphify` is **experimental** (row 22 spike: `docs/design/graphify-spike.md`). If used:
   - Code-only AST graph, with no semantic pass: no document or media content is sent to a model.
   - The human or a script builds it, never the agent. A whole-tree read is what CTX-2 forbids to
     the agent.
   - Output goes to `graphify-out/` (gitignored).
   - No `graphify claude install`, no hooks, no `--watch`, no git hook.
   - The graph is a read aid. It never replaces the `ARCHITECTURE.md` reuse registry (CTX-3, CTX-4).
+  - Query it, never read it: `graphify explain <symbol>` or `graphify query --seed <symbol>
+    --context calls --budget <n>`. Never load `GRAPH_REPORT.md` whole (≈ 6× `ARCHITECTURE.md`).
   - An Obsidian export goes to a personal vault outside the repository.
 
   Why: its token savings are measured on memory benchmarks, not coding tasks, and its hooks would
