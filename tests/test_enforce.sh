@@ -41,6 +41,7 @@ assert_eq '' "$(post "$big" | bash "$gauge" --hook)" "big start, default growth"
 assert_contains "$(post "$small" | AGENTS_FW_TOKEN_LIMIT=1000 bash "$gauge" --hook)" 'HANDOFF NOW'
 
 # --- Stop nudge: an executing frame must reach review (or blocked) before the turn ends.
+unset AGENTS_FW_STATE_DIR
 frame=openspec/changes/c1/frame.md
 printf -- '---\nid: c1\nphase: executing\nlocked_at: HEAD\nlocked_tests: []\n---\n\n## Frame\n\n### Create\n\n| Path | Role | Exports |\n|---|---|---|\n| `src/a.sh` | new | `a` |\n\n### Forbidden\n\n- Anything else.\n' >"$frame"
 stop() { printf '{"session_id":"s","hook_event_name":"Stop","stop_hook_active":%s}' "$1"; }
