@@ -15,7 +15,8 @@ Short sessions with a written handoff are cheaper and more reliable. Cite rules 
   - a locked test looks wrong (ROLE-3);
   - about 30 exchanges in the conversation (human messages + agent answers);
   - about 40 tool calls in the session;
-  - the context reaches `AGENTS_FW_TOKEN_LIMIT` (`session-gauge.sh` reads it from the transcript),
+  - the context grows by `AGENTS_FW_TOKEN_GROWTH` (default 100000) since the first reading, or reaches
+    `AGENTS_FW_TOKEN_LIMIT` when set (`session-gauge.sh` reads it from the transcript),
     or the host's own gauge shows 60 % or more;
   - the human asks.
   Projects tune these thresholds in `ARCHITECTURE.md` > Decisions. Above the limit plus 20 %, the
