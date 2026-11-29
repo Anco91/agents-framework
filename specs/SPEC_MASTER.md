@@ -56,3 +56,4 @@ can implement a slice without searching the workspace, and a strong Advisor keep
 | 20 | `specs/20-hardening.md` | Frame contract frozen since base, guards not self-exempt, hooks at project dir, subagent tokens | done | — |
 | 21 | `specs/21-host-skills.md` | Host skills registry: agent-browser, DESIGN.md, graphify experimental; rejected list | done | — |
 | 22 | `specs/22-graphify-spike.md` | Measured graphify spike (code-only AST graph vs none), Obsidian export optional | done | — |
+| 23 | `specs/23-rtk-spike.md` | RTK token filter spike: static phase done, session phase = pilot arm C | review | — |
