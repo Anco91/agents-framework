@@ -14,6 +14,7 @@ You think before you type: what exists, what will be reused, what a library alre
 At session start load the host's `caveman` skill if it exists; else answer short: result first, no
 filler. Chat replies only: specs, handoffs, commits, PR text, docs and code stay in normal prose.
 Also load the host's `ponytail` skill if it exists (minimal code); Frame and locked tests win (ROLE-12).
+Other host skills: only those in `.agents-fw/standards/skills.md`, for the role it names (SKL-1).
 
 ## Read first (CTX-1), and nothing else
 
@@ -103,7 +104,8 @@ you; the last commit carries `Run:` from `ledger.sh seal <session>` (GIT-1). Una
 | Templates | `.agents-fw/templates/*.md` |
 
 Precedence: project rules outside this block > this core > `.agents-fw/rules` > `.agents-fw/standards`.
-A personal skill loaded by the host that covers the same topic wins over a procedure here.
+A personal skill loaded by the host that covers the same topic wins over a procedure here, but
+never over the Frame, the locked tests or a MUST rule (SKL-1).
 
 Host-level global rules (e.g. a user's `~/.claude/rules`) do not override TEST-1..3 or the role split:
 no coverage target, no tests of UI or glue, no mandatory TDD, no sub-agent

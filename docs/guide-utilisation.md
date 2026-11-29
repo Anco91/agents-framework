@@ -497,6 +497,21 @@ Le rapport donne :
 Une décision stable avec une trajectoire variable est normale (2601.15322). Ce qui compte, c'est
 la décision et le coût par succès. Protocole du pilote : `docs/design/pilot-protocol.md`.
 
+## 14h. Skills de l'hôte (SKL)
+
+Seuls les skills listés dans `.agents-fw/standards/skills.md` sont utilisés, chacun pour un rôle
+précis. Le Frame, les tests verrouillés et les règles MUST passent toujours avant eux.
+
+| Skill | Rôle | Installation (côté hôte, jamais copié dans le cadre) |
+|---|---|---|
+| agent-browser | Reviewer : vérifier l'UI de l'app locale | `npm install -g agent-browser && agent-browser install` |
+| DESIGN.md / awesome-design-md | Advisor : style visuel, mappé sur les variables shadcn | copier `.agents-fw/templates/DESIGN.md` à la racine ; s'inspirer de github.com/VoltAgent/awesome-design-md sans reprendre de marque |
+| graphify | expérimental (row 22) | `uv tool install graphifyy` ; graphe du code seul, sans hooks |
+| caveman, ponytail | chat concis, code minimal | voir §14b |
+
+Écartés après lecture : napkin, skill-creator, impeccable, hallmark. Les raisons sont données dans
+le registre.
+
 ## 15. Références
 
 | Sujet | Fichier |

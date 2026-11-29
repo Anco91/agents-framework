@@ -54,3 +54,5 @@ can implement a slice without searching the workspace, and a strong Advisor keep
 | 18 | `specs/18-holdout-verification.md` | Held-out tests outside the tree, obligations checklist, ledger-verified claims | done | — |
 | 19 | `specs/19-determinism-report.md` | Conditional kickoff, `run-report.sh`, measured pilot, release 1.1.0 | review | — |
 | 20 | `specs/20-hardening.md` | Frame contract frozen since base, guards not self-exempt, hooks at project dir, subagent tokens | done | — |
+| 21 | `specs/21-host-skills.md` | Host skills registry: agent-browser, DESIGN.md, graphify experimental; rejected list | done | — |
+| 22 | `specs/22-graphify-spike.md` | Measured graphify spike (code-only AST graph vs none), Obsidian export optional | draft | — |
