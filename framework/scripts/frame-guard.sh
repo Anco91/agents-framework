@@ -8,6 +8,15 @@ state_dir=${AGENTS_FW_STATE_DIR:-.agents-fw/.state}
 
 input=$(cat | tr '\r\n' '  ')
 [ -z "${CLAUDE_PROJECT_DIR:-}" ] || cd "$CLAUDE_PROJECT_DIR"
+if [ "${1:-}" = --stop ]; then # Stop: an executing frame must reach review or blocked first
+  case "$input" in *'"stop_hook_active":true'* | *'"stop_hook_active": true'*) exit 0 ;; esac
+  [ -f "$state_dir/active-frame" ] || exit 0
+  frame=$(head -n 1 "$state_dir/active-frame")
+  [ -f "$frame" ] || exit 0
+  [ "$(bash "$script_dir/phase.sh" status "$frame")" = executing ] || exit 0
+  printf 'Frame %s is still executing (WF-10). Run phase.sh run-tests, then phase.sh advance %s review (or blocked); commits need a Spec: trailer.\n' "$frame" "$frame" >&2
+  exit 2
+fi
 tool=$(printf '%s' "$input" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_]*\)".*/\1/p')
 case "$tool" in Edit | Write | MultiEdit | NotebookEdit) ;; *) exit 0 ;; esac
 [ -f "$state_dir/active-frame" ] || exit 0

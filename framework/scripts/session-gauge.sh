@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SES-2 gauge. Warns at the context-token limit (or the tool-call limit as fallback) and enforces a
+# SES-2 gauge. Warns at the context-token limit (AGENTS_FW_TOKEN_LIMIT absolute, else the first reading + AGENTS_FW_TOKEN_GROWTH) (or the tool-call limit as fallback) and enforces a
 # hard cap where a hook can block (DD13).
 # usage: session-gauge.sh            count one call, print HANDOFF NOW at the limit
 #        session-gauge.sh --hook     PostToolUse: same, answer in hook JSON (never blocks)
@@ -9,7 +9,8 @@ set -eu
 
 script_dir=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 limit=${AGENTS_FW_TOOL_LIMIT:-40}
-token_limit=${AGENTS_FW_TOKEN_LIMIT:-100000}
+token_limit=${AGENTS_FW_TOKEN_LIMIT:-}
+growth=${AGENTS_FW_TOKEN_GROWTH:-100000}
 state_dir=${AGENTS_FW_STATE_DIR:-.agents-fw/.state}
 mode=${1:-}
 
@@ -26,6 +27,14 @@ warned="$state_dir/warned-$session"
 
 json_value() { # json_value <key>: first string value
   printf '%s' "$input" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" | head -n 1
+}
+
+effective_limit() { # absolute when AGENTS_FW_TOKEN_LIMIT is set, else first reading + growth
+  [ -z "$token_limit" ] || { printf '%s' "$token_limit"; return 0; }
+  now=$1
+  base_file="$state_dir/base-$session"
+  [ -f "$base_file" ] || printf '%s\n' "$now" >"$base_file"
+  printf '%s' $(($(cat "$base_file") + growth))
 }
 
 context_tokens() { # context size from the transcript, or empty when unknown
@@ -52,7 +61,9 @@ case "$mode" in
   --pre)
     tokens=$(context_tokens)
     [ -n "$tokens" ] || exit 0
-    cap=$((token_limit + token_limit / 5))
+    limit_now=$(effective_limit "$tokens")
+    base_now=$((limit_now - ${token_limit:-$growth}))
+    cap=$((limit_now + (limit_now - base_now) / 5))
     [ "$tokens" -ge "$cap" ] || exit 0
     handoff_work && exit 0
     printf 'HARD CAP (SES-2): context %s tokens >= cap %s. Only write and commit the handoff now.\n' "$tokens" "$cap" >&2
@@ -77,8 +88,10 @@ count=$((count + 1))
 printf '%s\n' "$count" >"$counter"
 
 tokens=$(context_tokens)
-if [ -n "$tokens" ] && [ "$tokens" -ge "$token_limit" ]; then
-  message="HANDOFF NOW (SES-2): context $tokens tokens, limit $token_limit. Write the handoff and end with the NEXT SESSION block."
+limit_now=''
+[ -z "$tokens" ] || limit_now=$(effective_limit "$tokens")
+if [ -n "$tokens" ] && [ "$tokens" -ge "$limit_now" ]; then
+  message="HANDOFF NOW (SES-2): context $tokens tokens, limit $limit_now. Write the handoff and end with the NEXT SESSION block."
 elif [ "$count" -ge "$limit" ]; then
   message="HANDOFF NOW (SES-2): $count tool calls, limit $limit. Write the handoff and end with the NEXT SESSION block."
 else

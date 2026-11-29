@@ -1,9 +1,9 @@
 ---
 id: 24-enforce-control
-status: in-progress
+status: done
 branch: feat/24-enforce-control
 tier: small
-locked_at:
+locked_at: f75bd9bd79c2e19b5526162662de0219f3f19348
 locked_tests:
   - tests/test_enforce.sh
 ---

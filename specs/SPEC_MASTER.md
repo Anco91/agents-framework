@@ -57,3 +57,4 @@ can implement a slice without searching the workspace, and a strong Advisor keep
 | 21 | `specs/21-host-skills.md` | Host skills registry: agent-browser, DESIGN.md, graphify experimental; rejected list | done | — |
 | 22 | `specs/22-graphify-spike.md` | Measured graphify spike (code-only AST graph vs none), Obsidian export optional | done | — |
 | 23 | `specs/23-rtk-spike.md` | RTK token filter spike: static phase done, session phase = pilot arm C | review | — |
+| 24 | `specs/24-enforce-control.md` | Pilot fixes: gauge limit relative to the starting context, Stop-time nudge when a frame is still executing | done | — |
