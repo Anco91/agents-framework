@@ -28,8 +28,10 @@ Les clones et résultats sont écrits sous `$PILOT_DIR/runs/<bras>-<n>/` (`resul
 
 ## Limites connues
 
-- `run.sh` est écrit pour `claude -p`. Pour OpenCode ou z.ai, il faut adapter la ligne de
-  commande (drapeaux différents) ; OpenCode n'a pas nos hooks, donc seuls `gate.sh` et
+- `run.sh` lance `claude -p` par défaut ; `PILOT_HOST=opencode` lance `opencode run -m <modèle>
+  --auto` (branche **non vérifiée** : aucune clé n'était disponible ; `--auto` n'approuve que ce que
+  `opencode.json` n'interdit pas, donc la liste de refus écrite dans le clone fait foi). Les tokens
+  restent `unknown` (nos transcripts sont ceux de Claude). OpenCode n'a pas nos hooks, donc seuls `gate.sh` et
   `phase.sh` à la main s'appliquent : les bras B à D se réduisent alors au contrôle a posteriori.
 - En `-p`, un clone non approuvé ignore `permissions.allow` : le banc autorise Bash et interdit
   `rm`, `sudo`, `curl`, `wget`, `git push`, `git remote` (le remote est supprimé du clone).
