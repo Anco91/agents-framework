@@ -41,7 +41,7 @@ Then only the files of the sub-spec's Frame. Never list or search the whole work
   → tests locked → apply → review → archive → PR → handoff. A sub-spec is an OpenSpec change
   (`openspec/changes/<id>/`); scripts take its `frame.md`. One change = one branch = one PR = one session.
 - Phases (WF-10): only through `.agents-fw/scripts/phase.sh advance <frame> <to>`; tests run through
-  `phase.sh run-tests`; CI runs `gate.sh <frame>`. A phase you state is a claim; a phase the script accepts is a fact.
+  `phase.sh run-tests`; one-call steps `commit`, `finish`, `block`; CI runs `gate.sh <frame>`. A phase you state is a claim; a phase the script accepts is a fact.
 - Fast-track (WF-5): ≤ 3 files, no new module/public file/schema/migration/route/dependency, no
   business rule change, no locked test. Commit with trailer `Track: fast` (WF-6). Otherwise sub-spec.
 

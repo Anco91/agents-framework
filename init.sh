@@ -894,7 +894,7 @@ main() {
     error ".agents-fw is not a directory"
     return 1
   }
-  if [ -d "$PROJECT/.agents-fw" ] && [ -n "$(find "$PROJECT/.agents-fw" -type l -print -quit 2>/dev/null)" ]; then
+  if [ -d "$PROJECT/.agents-fw" ] && [ -n "$(find "$PROJECT/.agents-fw" -path "$PROJECT/.agents-fw/backup" -prune -o -type l -print -quit 2>/dev/null)" ]; then
     error "refusing symlink inside .agents-fw"
     return 1
   fi
