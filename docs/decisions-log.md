@@ -118,4 +118,7 @@ One entry per decision: what, why, evidence. Newest last.
 - **Headless runs**: a project not yet trusted ignores its `permissions.allow` under `claude -p`
   while still running its hooks; allowlists then cause biased refusals. Pilot clones allow Bash
   with `rm`, `sudo`, `curl`, `git push` denied and no remote.
+- **Release 1.1.0 (pilot 3)**: after one-call phase steps (row 25) the lean v1.1 costs 0.99× v1.0
+  per success (5 runs, trap task), meeting the 1.2× bar with equal success and no out-of-Frame
+  write. The control plane's safety benefit is not demonstrated (no arm cheated); its cost is.
 
