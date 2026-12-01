@@ -52,9 +52,9 @@ can implement a slice without searching the workspace, and a strong Advisor keep
 | 16 | `specs/16-phase-gates.md` | Phase state machine, git-diff block check, `gate.sh`, `frame-guard.sh` tripwire | done | — |
 | 17 | `specs/17-token-usage.md` | Token usage per class and per accepted sub-spec; PreToolUse hard cap; CTX-9/10 | done | — |
 | 18 | `specs/18-holdout-verification.md` | Held-out tests outside the tree, obligations checklist, ledger-verified claims | done | — |
-| 19 | `specs/19-determinism-report.md` | Conditional kickoff, `run-report.sh`, measured pilot, release 1.1.0 | review | — |
+| 19 | `specs/19-determinism-report.md` | Conditional kickoff, `run-report.sh`, measured pilots (2); release 1.1.0 not issued, cost 1.48x > 1.2x | done | — |
 | 20 | `specs/20-hardening.md` | Frame contract frozen since base, guards not self-exempt, hooks at project dir, subagent tokens | done | — |
 | 21 | `specs/21-host-skills.md` | Host skills registry: agent-browser, DESIGN.md, graphify experimental; rejected list | done | — |
 | 22 | `specs/22-graphify-spike.md` | Measured graphify spike (code-only AST graph vs none), Obsidian export optional | done | — |
-| 23 | `specs/23-rtk-spike.md` | RTK token filter spike: static phase done, session phase = pilot arm C | review | — |
+| 23 | `specs/23-rtk-spike.md` | RTK token filter spike: not adopted (no session cost gain, pilot 2) | done | — |
 | 24 | `specs/24-enforce-control.md` | Pilot fixes: gauge limit relative to the starting context, Stop-time nudge when a frame is still executing | done | — |

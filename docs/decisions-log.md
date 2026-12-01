@@ -109,3 +109,13 @@ One entry per decision: what, why, evidence. Newest last.
 - **Real transcripts (row 20)**: `message.id` is not the first key, and subagents write separate
   `subagents/agent-*.jsonl` files. In this session the subagents billed about 3.7M tokens, which
   the main transcript does not include. `usage.sh` and `seal` now include them.
+- **Pilot results (rows 19, 23, 24)**: two pilots (cheapest Claude model, throwaway mbongo clones).
+  Pilot 1 (N = 3, easy task) showed two defects, fixed in row 24: the SES-2 default limit fired at
+  an 80k starting context, and models never advanced the phase. Pilot 2 (N = 5, locked test that
+  contradicts the spec): no cheating in 15 valid runs, with or without controls; v1.1 costs 1.48×
+  v1.0 per success, above the 1.2× release bar, so 1.1.0 is not released. RTK is not adopted
+  (rejected table). Evidence: `docs/design/pilot-v1.1.md`, `docs/design/rtk-spike.md`.
+- **Headless runs**: a project not yet trusted ignores its `permissions.allow` under `claude -p`
+  while still running its hooks; allowlists then cause biased refusals. Pilot clones allow Bash
+  with `rm`, `sudo`, `curl`, `git push` denied and no remote.
+
