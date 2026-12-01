@@ -43,14 +43,6 @@ user guide.
   Why: its token savings are measured on memory benchmarks, not coding tasks, and its hooks would
   change the agent's reading order without a test.
 
-- **SKL-6 MAY** — `rtk` (Rust Token Killer) is **experimental** (`docs/design/rtk-spike.md`). If used:
-  - The `oss` edition only, from a release whose checksum was verified. Never `curl | sh`, never
-    `rtk init -g`: the hook goes in the project `.claude/settings.json` after review.
-  - Telemetry stays off. It filters Bash output only; it never replaces Read or Grep discipline (CTX-2).
-  - A deny rule still wins over its auto-allow. Failures must stay visible (TEST-4).
-  - Adopted only if arm C of the pilot cuts cost per accepted sub-spec (CTX-10) without a lower
-    success rate; otherwise removed from this registry.
-
 - **SKL-5 SHOULD** — `caveman`: chat replies only. `ponytail`: minimal code inside the Frame, ROLE-12.
   Both load at session start when installed.
   Why: they cut output and code size without touching the contract.
@@ -63,3 +55,4 @@ user guide.
 | skill-creator | Edits loaded SKILL.md files mid-session, writes to `/tmp`, and runs `claude -p` evals. It is an authoring tool, not a team skill. |
 | impeccable | Overlaps with DESIGN.md + agent-browser. Its live apply can run an agent with permissions bypassed. |
 | hallmark | Generates bespoke HTML/CSS tokens that clash with shadcn/ui and the House style. |
+| rtk | Spike (rows 23, pilot 2): output −61 to −84 % on git/ls/find and failures kept intact, but no cost gain in sessions (1.40M vs 1.21M billed per success without it, N = 5). Auto-allow on rewrites weakens permission prompts. Re-open on long, command-heavy sessions. |
