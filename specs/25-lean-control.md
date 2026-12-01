@@ -1,9 +1,9 @@
 ---
 id: 25-lean-control
-status: in-progress
+status: done
 branch: feat/25-lean-control
 tier: small
-locked_at:
+locked_at: 9624d4baa1cb2b54a08efb9e51af12bd1988f6f3
 locked_tests:
   - tests/test_lean.sh
 ---

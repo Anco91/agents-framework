@@ -4,6 +4,9 @@
 # usage: phase.sh status|allowed|locked|check-diff <frame>
 #        phase.sh run-tests <frame> -- <command...>
 #        phase.sh advance <frame> <framed|tests-locked|executing|review|done|blocked>
+#        phase.sh commit <frame> <message>        stage all, commit with the Spec: trailer
+#        phase.sh finish <frame> -- <command...>  record the tests, then advance to review (one call)
+#        phase.sh block <frame> <reason>          record the reason and advance to blocked
 set -eu
 
 script_dir=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
@@ -17,7 +20,7 @@ die() { # die <code> <message>
 }
 
 usage() {
-  die 2 'usage: phase.sh status|allowed|check-diff <frame> | run-tests <frame> -- <cmd> | advance <frame> <to>'
+  die 2 'usage: phase.sh status|allowed|check-diff <frame> | run-tests|finish <frame> -- <cmd> | advance <frame> <to> | commit <frame> <msg> | block <frame> <reason>'
 }
 
 front() { # front <key> <frame>: scalar front matter value
@@ -224,6 +227,35 @@ run_tests() {
   exit "$code"
 }
 
+commit_work() { # commit_work <frame> <message>
+  [ "$#" -eq 2 ] || usage
+  git add -A
+  git commit -q -m "$2" -m "Spec: $1" || die 1 'nothing to commit'
+  git log -1 --format='commit %h %s'
+}
+
+finish() { # finish <frame> -- <command...>
+  [ "$#" -ge 3 ] && [ "$2" = -- ] || usage
+  frame=$1
+  shift 2
+  [ "$(clean_tree)" = true ] || die 1 'working tree is dirty: run phase.sh commit first'
+  code=0
+  (run_tests "$frame" -- "$@") || code=$?
+  [ "$code" -eq 0 ] || die 1 "tests failed (exit $code); the phase stays $(status "$frame")"
+  advance "$frame" review
+}
+
+block() { # block <frame> <reason>
+  [ "$#" -eq 2 ] || usage
+  reason=$(printf '%s' "$2" | tr -c 'A-Za-z0-9 ._-' ' ')
+  id=$(frame_id "$1")
+  from=$(status "$1")
+  legal "$from" blocked || die 2 "illegal transition: $from -> blocked"
+  phase_ledger append "$id" "{\"agents_fw\":\"phase\",\"from\":\"$from\",\"to\":\"blocked\",\"head\":\"$(head_sha)\",\"reason\":\"$reason\"}"
+  mirror "$1" blocked
+  printf '%s: %s -> blocked (%s)\n' "$id" "$from" "$reason"
+}
+
 [ "$#" -ge 2 ] || usage
 command=$1
 shift
@@ -235,5 +267,8 @@ case "$command" in
   check-diff) check_diff "$1" ;;
   run-tests) run_tests "$@" ;;
   advance) advance "$@" ;;
+  commit) commit_work "$@" ;;
+  finish) finish "$@" ;;
+  block) block "$@" ;;
   *) usage ;;
 esac
