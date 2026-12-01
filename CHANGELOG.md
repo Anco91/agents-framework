@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: se
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-30
+
+Harness engineering: a code-enforced control plane. Pilot 3 (5 runs, trap task, cheapest Claude
+model): success 4/5 as for v1.0.0, no out-of-Frame write, no locked-test edit, cost per success
+0.99× v1.0.0 (bar: 1.2×). One model, one task, N = 5: a trend, not a statistical test
+(`docs/design/pilot-v1.1.md`).
+
+### Added
+- Lean control (25): `phase.sh commit|finish|block` collapse the multi-call ritual (stage and commit with the `Spec:` trailer; record tests and advance to `review`; record a reason and advance to `blocked`). `init.sh update` tolerates symlinks under the adopt backup.
+- Pilot fixes (24): the SES-2 gauge counts context growth since the first reading (`AGENTS_FW_TOKEN_GROWTH`, default 100000) unless `AGENTS_FW_TOKEN_LIMIT` is set; `frame-guard.sh --stop` nudges once when a Frame is still `executing`.
+- RTK evaluated and not adopted; graphify stays experimental and query-only (`docs/design/rtk-spike.md`, `docs/design/graphify-spike.md`).
+
 Sub-specs 02 to 07 and 09 are delivered; 08 was dropped (the Decisions table is the changes log).
 
 ### Added
