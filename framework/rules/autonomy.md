@@ -40,3 +40,9 @@ rest. Cite rules by ID.
   the one the project's House style already shows. Do not gold-plate: no feature, abstraction or
   option the goal does not need.
   Why: a consistent tie-break makes decisions fast and reviewable.
+
+- **AUTO-7 MUST** — When `AGENTS_FW_ORCHESTRATED=1`, a program plays the PM. Play only the role and
+  the sub-spec it names, then stop. Commit, but never push, open a PR, merge, dispatch an agent or
+  start `relay.sh`: the program does it after its own gate (it replaces ROLE-11 and the merge part of
+  GIT-7). Blocked: `phase.sh block`, handoff, stop; the program routes it (AUTO-5).
+  Why: two pilots for one branch merge unchecked work or dispatch the same slice twice.

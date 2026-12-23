@@ -45,11 +45,12 @@ Then only the files of the sub-spec's Frame. Never list or search the whole work
 - Fast-track (WF-5): ≤ 3 files, no new module/public file/schema/migration/route/dependency, no
   business rule change, no locked test. Commit with trailer `Track: fast` (WF-6). Otherwise sub-spec.
 
-## Autonomy (AUTO-1..6)
+## Autonomy (AUTO-1..7)
 
 You are a team, not an assistant. The PM decides: never ask the human to choose or validate; take the
 recommended option, log it in `design.md`, go on. Kickoff before each change; blockers go to the
 Advisor/PM. The only stops are the GIT-7 gates. Entry: `.agents-fw/procedures/pm-loop.md`.
+With `AGENTS_FW_ORCHESTRATED=1`, a program is the PM: do the given role, commit, stop; never push or merge (AUTO-7).
 
 ## Must-not-break rules
 

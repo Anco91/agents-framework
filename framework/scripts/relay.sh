@@ -8,6 +8,11 @@ error() {
   printf '%s\n' "$*" >&2
 }
 
+if [ "${AGENTS_FW_ORCHESTRATED:-}" = 1 ]; then
+  error "relay: AGENTS_FW_ORCHESTRATED=1, a program already starts the sessions (AUTO-7)"
+  exit 2
+fi
+
 root=$PWD
 max=10
 while [ "$#" -gt 0 ]; do
