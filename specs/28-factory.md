@@ -1,9 +1,9 @@
 ---
 id: 28-factory
-status: in-progress
+status: done
 branch: feat/28-factory
 tier: medium
-locked_at:
+locked_at: e8f922f7a27b74554da4c1ea804288d987d8038a
 locked_tests:
   - tests/test_factory.sh
 ---
@@ -38,7 +38,7 @@ human writes features in `specs/BACKLOG.md`, runs `factory.sh run` once and gets
 
 Create: `framework/scripts/factory.sh`, `framework/templates/BACKLOG.md`.
 Modify: `framework/rules/{autonomy,session}.md`, `framework/core.md`,
-`framework/procedures/handoff.md`, `docs/guide-utilisation.md`, `README.md`, `CHANGELOG.md`.
+`docs/guide-utilisation.md`, `README.md`, `CHANGELOG.md`.
 
 Forbidden: existing tests; `relay.sh` behaviour; line budgets; any host name or model in the script.
 

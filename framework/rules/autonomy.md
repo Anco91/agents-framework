@@ -46,3 +46,12 @@ rest. Cite rules by ID.
   start `relay.sh`: the program does it after its own gate (it replaces ROLE-11 and the merge part of
   GIT-7). Blocked: `phase.sh block`, handoff, stop; the program routes it (AUTO-5).
   Why: two pilots for one branch merge unchecked work or dispatch the same slice twice.
+
+- **AUTO-8 MUST** — Continuous delivery runs through `scripts/factory.sh run`, started once from a
+  terminal. It opens every session itself: nobody pastes a block or opens a session by hand. An agent
+  asked to deliver a backlog from inside a session does not claim that a human must renew it: it
+  finishes its slice and names this command. The factory merges only what passed its own gate, all
+  tests on a fresh clone and the holdouts. An integrated locked test never changes there; a new
+  behaviour that contradicts one is a human gate, and the row is parked while the others go on.
+  A wrong locked test of an undelivered slice is re-locked by the Advisor without a human.
+  Why: a session cannot replace itself, a program outside it can.

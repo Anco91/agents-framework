@@ -321,6 +321,41 @@ master est `done`, qu'une session n'a écrit aucun nouveau handoff, que `.agents
 après `--max` sessions. Code de sortie : 0 fini ou en attente de toi, 3 pas de progrès, 4 max atteint,
 5 commande en échec.
 
+Pour livrer un backlog entier, utilise plutôt l'usine ci-dessous.
+
+### L'usine : une commande, aucune session à ouvrir
+
+Copie `.agents-fw/templates/BACKLOG.md` vers `specs/BACKLOG.md`, écris une feature par ligne, commite,
+puis lance **dans un terminal, hors de Claude** :
+
+```bash
+export AGENTS_FW_TEST_CMD='npm test'          # tous les tests, obligatoire
+export AGENTS_FW_SETUP_CMD='npm ci'           # dépendances, pour chaque clone neuf
+export AGENTS_FW_HOLDOUT_CMD='npx vitest run --dir "$HOLDOUT_DIR"'   # à adapter au projet
+export AGENTS_FW_ADVISOR_CMD='claude -p --model opus --permission-mode acceptEdits --allowedTools "Bash(git:*) Bash(bash:*) Bash(npm:*) Edit Write Read"'
+export AGENTS_FW_EXECUTOR_CMD='claude -p --model sonnet --permission-mode acceptEdits --allowedTools "Bash(git:*) Bash(bash:*) Bash(npm:*) Edit Write Read"'
+export AGENTS_FW_REVIEWER_CMD="$AGENTS_FW_ADVISOR_CMD"
+bash .agents-fw/scripts/factory.sh run --max 8
+```
+
+Pour chaque ligne : planification, cadrage et tests verrouillés, exécution, contrôles, review, fusion
+dans la branche locale. Une session neuve par rôle. Rien n'est poussé.
+
+- **Contrôles** : l'usine les refait elle-même, avec ses propres scripts et tous les tests sur un clone
+  neuf. Elle refuse une tranche qui touche un test déjà intégré, un chemin protégé ou un fichier hors
+  Frame. Les tests cachés sont sortis du clone avant l'Executor.
+- **Échec** : 3 essais, chacun dans une session neuve, puis l'Advisor recadre une fois, puis la ligne est
+  mise de côté et la suivante démarre. `factory.sh status` les liste, `factory.sh retry <id>` reprend.
+- **Arrêt** : `touch .agents-fw/STOP`, ou `--max` sessions (40 par défaut). `run` reprend au même point.
+- **Limite d'abonnement** : un échec rapide de l'hôte ne compte pas ; nouvel essai toutes les 15 minutes.
+- **À régler** : `AGENTS_FW_PROTECTED="package.json migrations/"` protège d'autres chemins. Sans cela, un
+  agent dont le Frame contient la configuration des tests peut les affaiblir.
+- **Isolement** : le clone n'est pas une sandbox. Pour tourner sans surveillance, les commandes
+  `AGENTS_FW_*_CMD`, tests compris, doivent lancer un conteneur qui ne monte que le dossier courant.
+- Codes de sortie : 0 fini, 2 configuration, 3 fini avec des lignes de côté, 4 max atteint, 5 hôte en échec.
+
+« Zéro régression » vaut pour ce que les tests intégrés vérifient, pas au-delà.
+
 ### Quand un programme pilote les agents
 
 Une usine logicielle qui lance elle-même chaque session et fusionne après sa propre porte définit

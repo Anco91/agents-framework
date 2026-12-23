@@ -61,3 +61,4 @@ can implement a slice without searching the workspace, and a strong Advisor keep
 | 25 | `specs/25-lean-control.md` | One-call phase steps (commit, finish, block), init update tolerates the adopt backup | done | — |
 | 26 | `specs/26-fallback-isolation.md` | Plain sub-specs get their own review, holdouts and allow-list | done | — |
 | 27 | `specs/27-orchestrated-mode.md` | A program may play the PM: one role per session, no push or merge | done | — |
+| 28 | `specs/28-factory.md` | Software factory: one command delivers the backlog, no session opened by hand | done | — |

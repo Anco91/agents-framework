@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: se
 ## [Unreleased]
 
 ### Added
+- Software factory (28): `factory.sh run` turns `specs/BACKLOG.md` into merged slices, one fresh session per role, every check run outside the sessions; `status`, `retry`, `templates/BACKLOG.md`, AUTO-8. SES-4 and SES-9 no longer make the human open the next session.
 - Orchestrated mode (27): with `AGENTS_FW_ORCHESTRATED=1` a program plays the PM (AUTO-7). Sessions do one role, commit and stop; `relay.sh` refuses to start.
 - WF-3 says when not to split a feature.
 

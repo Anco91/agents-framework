@@ -1,0 +1,536 @@
+#!/usr/bin/env bash
+# Software factory (AUTO-8): plays the PM from outside the sessions. Turns specs/BACKLOG.md and open
+# master rows into merged slices: one fresh session per role in a throw-away clone, every check run
+# here, fast-forward merge into the local trunk. It never pushes.
+# usage: factory.sh run [--max <sessions>] | status | retry <id>
+# Agent commands read the prompt on stdin, in the clone: AGENTS_FW_AGENT_CMD, or per role
+#   AGENTS_FW_{PLANNER,ADVISOR,EXECUTOR,REVIEWER,ESCALATION}_CMD (escalation: last Executor attempt).
+# AGENTS_FW_TEST_CMD (required) runs all tests; AGENTS_FW_SETUP_CMD installs dependencies;
+# AGENTS_FW_HOLDOUT_CMD runs the tests in $HOLDOUT_DIR; AGENTS_FW_PROTECTED adds protected paths.
+# exit: 0 finished or stopped, 2 configuration, 3 finished with parked rows, 4 --max, 5 host failure
+set -eu
+
+script_dir=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
+attempts=${AGENTS_FW_MAX_ATTEMPTS:-3}
+retry_wait=${AGENTS_FW_RETRY_WAIT:-900}
+host_retries=${AGENTS_FW_HOST_RETRIES:-24}
+max=40
+
+die() { # die <code> <message>
+  printf 'factory: %s\n' "$2" >&2
+  exit "$1"
+}
+say() { printf 'factory: %s\n' "$*"; }
+usage() { die 2 'usage: factory.sh run [--max <sessions>] | status | retry <id>'; }
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || die 2 'not a git repository'
+cd "$root"
+work=${AGENTS_FW_WORK_DIR:-$(dirname "$root")/$(basename "$root")-factory}
+case "$work" in /?*) ;; *) die 2 'AGENTS_FW_WORK_DIR must be an absolute path' ;; esac
+case "$work/" in "$root"/*) die 2 'AGENTS_FW_WORK_DIR must be outside the repository' ;; esac
+state=$work/state
+parked=$work/parked
+
+# --- small helpers -------------------------------------------------------------------------------
+rows() { # rows <master>: "<path> <status>" per numbered row
+  [ -f "$1" ] || return 0
+  awk -F'|' '$2 ~ /^[ \t]*[0-9]+[ \t]*$/ { p = $3; s = $5; gsub(/[` \t]/, "", p); gsub(/[ \t]/, "", s); print p, s }' "$1"
+}
+row_id() { case "$1" in */frame.md) basename "$(dirname "$1")" ;; *) basename "$1" .md ;; esac; }
+valid_id() { case "$1" in '' | *[!A-Za-z0-9_-]*) return 1 ;; esac; }
+todo() { grep -c '^- \[ \] ' "$1/specs/BACKLOG.md" 2>/dev/null || true; }
+count() { cat "$state/$1" 2>/dev/null || printf 0; }
+phase() { bash "$script_dir/phase.sh" "$@"; }
+frame_status() { if [ -f "$1" ]; then phase status "$1"; else echo draft; fi; }
+stopped() { [ ! -e "$root/.agents-fw/STOP" ] || { say 'stopped by .agents-fw/STOP'; exit 0; }; }
+dirty() { git status --porcelain | awk '{ print substr($0, 4) }' | grep -vE '^(\.agents-fw/(\.state|runs|holdout)/|docs/phases/)' || true; }
+forget() { rm -f "${state:?}/${id:?}.$1"; } # forget <marker> of the current slice
+discard() { # discard <commit>: the clone goes back to it
+  git reset -q --hard "$1"
+  git clean -qfd
+}
+
+save() { # save <message> <path...>: commit only the factory's own paths
+  message=$1
+  shift
+  for path in "$@"; do [ ! -e "$path" ] || git add -- "$path"; done
+  git diff --cached --quiet || git commit -q -m "$message" -m "Spec: $frame"
+}
+
+park() { # park <id> <reason>
+  mkdir -p "$parked"
+  printf '%s\nClone: %s\nResume: factory.sh retry %s\n' "$2" "$work/clones/$1" "$1" >"$parked/$1"
+  say "$1 parked: $(printf '%s' "$2" | head -n 1)"
+}
+
+# --- sessions ------------------------------------------------------------------------------------
+open_clone() { # open_clone <id>: a clone without remote; its git config is kept aside
+  clone=$work/clones/$1
+  if [ ! -f "$state/$1.base" ]; then
+    rm -rf "${work:?}/clones/${1:?}"
+    git clone -q --no-hardlinks "$root" "$clone"
+    git -C "$clone" remote remove origin
+    git -C "$clone" switch -q -C "factory/$1"
+    git -C "$clone" config user.name "$(git config user.name || echo factory)"
+    git -C "$clone" config user.email "$(git config user.email || echo factory@localhost)"
+    git -C "$clone" config diff.ignoreSubmodules all
+    cp "$clone/.git/config" "$state/$1.gitconfig"
+    (cd "$clone" && sh -c "${AGENTS_FW_SETUP_CMD:-:}") >"$work/logs/setup-$1.log" 2>&1 ||
+      die 2 "AGENTS_FW_SETUP_CMD failed, see $work/logs/setup-$1.log"
+    git -C "$clone" rev-parse HEAD >"$state/$1.base"
+  fi
+  base=$(cat "$state/$1.base")
+  sanitize "$1"
+  cd "$clone"
+}
+
+sanitize() { # an agent can write .git: its hooks and config must not run on this side
+  [ -d "$clone/.git" ] && [ ! -L "$clone/.git" ] || die 5 "$clone/.git was replaced"
+  rm -rf "${clone:?}/.git/hooks" "${clone:?}/.git/config"
+  cp "$state/$1.gitconfig" "$clone/.git/config"
+}
+
+close_clone() {
+  cd "$root"
+  rm -rf "${work:?}/clones/${1:?}" "${work:?}/holdout/${1:?}"
+  rm -f "${state:?}/${1:?}".*
+}
+
+sessions=0
+succeeded=0
+session() { # session <id> <role> <command> <prompt>: one fresh session, whatever its result
+  refused=0
+  while :; do
+    stopped
+    [ "$sessions" -lt "$max" ] || { say "--max $max sessions reached; run again to continue"; exit 4; }
+    sessions=$((sessions + 1))
+    before=$(git rev-parse HEAD)
+    log=$work/logs/$(date +%Y%m%d-%H%M%S)-$1-$2-$sessions.log
+    printf '%s\n' "$4" >"$state/$1.prompt"
+    say "$1: $2 session $sessions"
+    start=$(date +%s)
+    code=0
+    AGENTS_FW_ORCHESTRATED=1 AGENTS_FW_TOOL_LIMIT=${AGENTS_FW_TOOL_LIMIT:-150} \
+      sh -c "$3" <"$state/$1.prompt" >"$log" 2>&1 || code=$?
+    seconds=$(($(date +%s) - start))
+    sanitize "$1"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$code" "$seconds" "$log" >>"$work/journal.tsv"
+    # A quick failure without a commit is the host (limit, network, wrong command), not the agent.
+    if [ "$code" -eq 0 ] || [ "$seconds" -ge 60 ] || [ "$(git rev-parse HEAD)" != "$before" ]; then
+      succeeded=1
+      return 0
+    fi
+    [ "$succeeded" -eq 1 ] || die 5 "the first session failed at once (exit $code), see $log"
+    refused=$((refused + 1))
+    [ "$refused" -le "$host_retries" ] || die 5 "the host still refuses sessions, see $log"
+    say "host failure (exit $code); next try in ${retry_wait}s"
+    sleep "$retry_wait"
+  done
+}
+
+prompt() { # prompt <role> <instructions>
+  cat <<EOT
+You are the $1 of a software factory. A program plays the PM (AUTO-7). Follow AGENTS.md.
+Sub-spec: $frame
+$2
+Commit your work with the trailer "Spec: $frame". Never push, merge, dispatch an agent or ask the human.
+Integrated locked tests, .agents-fw/, .claude/ and CI files are immutable. If the work needs one of
+them changed, or hits another GIT-7 gate, write the reason in .agents-fw/.state/human-gate and stop.
+EOT
+  [ ! -s "$state/$id.report" ] || printf '\nThe previous attempt was refused:\n%s\n' "$(tail -n 60 "$state/$id.report")"
+  last=$(find docs/handoffs -type f -name "*$id*.md" 2>/dev/null | LC_ALL=C sort | tail -n 1)
+  [ -z "$last" ] || printf '\nLast handoff of this slice: %s\n' "$last"
+}
+
+# --- checks (always this copy of the scripts, never the clone's) ----------------------------------
+integrated_tests() { # every locked test already in the trunk
+  (cd "$root" && git grep -l '^locked_tests:' HEAD -- '*.md' ':!.agents-fw' 2>/dev/null | sed 's/^HEAD://' |
+    while IFS= read -r f; do [ ! -f "$f" ] || phase locked "$f"; done) | sort -u
+}
+
+untouchable() { # untouchable <from>: changed paths no agent may change
+  git diff --no-renames --name-only "$1" HEAD >"$state/$id.changed"
+  integrated_tests >"$state/$id.integrated"
+  while IFS= read -r path; do
+    if [ -e "$root/$path" ] && grep -qxF -- "$path" "$state/$id.integrated"; then
+      printf 'integrated locked test changed: %s\n' "$path"
+    fi
+    for p in .agents-fw/ .claude/ .github/ AGENTS.md CLAUDE.md ${AGENTS_FW_PROTECTED:-}; do
+      case "$path" in "$p" | "$p"*) printf 'protected path changed: %s\n' "$path" ;; esac
+    done
+  done <"$state/$id.changed"
+}
+
+only_in() { # only_in <from> <path or prefix/...>: changed paths outside the list
+  from=$1
+  shift
+  git diff --no-renames --name-only "$from" HEAD | while IFS= read -r path; do
+    inside=0
+    for p in "$@"; do
+      case "$p" in */) case "$path" in "$p"*) inside=1 ;; esac ;; *) [ "$path" != "$p" ] || inside=1 ;; esac
+    done
+    [ "$inside" -eq 1 ] || printf 'outside this role: %s\n' "$path"
+  done
+}
+
+scope() { # what the Executor changed is inside the Frame, and nothing untouchable moved
+  bad=$(untouchable "$base")
+  [ -z "$bad" ] || { printf '%s\n' "$bad"; return 1; }
+  phase check-diff "$frame" 2>&1 || return 1
+  bash "$script_dir/gate.sh" "$frame" --base "$base" 2>&1 || return 1
+}
+
+fresh_tests() { # all tests on a new clone of HEAD: nothing uncommitted or ignored can help
+  rm -rf "${work:?}/verify"
+  git clone -q --no-hardlinks "$clone" "$work/verify" 2>/dev/null || return 1
+  code=0
+  (cd "$work/verify" && sh -c "${AGENTS_FW_SETUP_CMD:-:}" && sh -c "$AGENTS_FW_TEST_CMD") 2>&1 || code=$?
+  rm -rf "${work:?}/verify"
+  [ "$code" -eq 0 ] || printf 'the full test command failed (exit %s)\n' "$code"
+  return "$code"
+}
+
+sealed() { awk '/^holdout_sha:/ { print $2; exit }' "$frame"; }
+run_holdout() { # the output never reaches the Executor: it would reveal the held-out tests
+  [ -n "${AGENTS_FW_HOLDOUT_CMD:-}" ] || { echo 'holdouts are sealed but AGENTS_FW_HOLDOUT_CMD is not set'; return 1; }
+  AGENTS_FW_HOLDOUT_DIR=$work/holdout bash "$script_dir/holdout.sh" run "$frame" -- \
+    sh -c "$AGENTS_FW_HOLDOUT_CMD" >"$work/logs/holdout-$id.log" 2>&1 ||
+    { echo 'held-out tests failed: re-read the acceptance criteria and the obligations'; return 1; }
+}
+
+check_delivery() { # everything the trunk needs, before a review is paid for
+  scope || return 1
+  left=$(dirty)
+  [ -z "$left" ] || { printf 'uncommitted files:\n%s\n' "$left"; return 1; }
+  fresh_tests || return 1
+  [ -z "$(sealed)" ] || run_holdout || return 1
+}
+
+gated() { # an agent raised a GIT-7 gate
+  gate=.agents-fw/.state/human-gate
+  [ -f "$gate" ] && [ ! -L "$gate" ] || return 1
+  park "$id" "human gate: $(head -c 2000 "$gate")"
+}
+
+refuse() { # refuse <stage> <report>: count the attempt; then route once, then park
+  printf '%s\n' "$2" >"$state/$id.report"
+  n=$(($(count "$id.$1") + 1))
+  printf '%s\n' "$n" >"$state/$id.$1"
+  say "$id: $1 attempt $n refused: $(printf '%s' "$2" | tail -n 1)"
+  [ "$n" -ge "$attempts" ] || return 0
+  if [ "$1" = executor ] && [ ! -e "$state/$id.routed" ]; then
+    : >"$state/$id.routed"
+    forget executor
+    [ "$(frame_status "$frame")" = blocked ] || phase block "$frame" "$n attempts refused" >/dev/null
+    save 'chore(factory): block, back to the Advisor' "$frame" docs/phases
+  else
+    park "$id" "$1: $n attempts refused. $2"
+  fi
+}
+
+# --- one role, one session -----------------------------------------------------------------------
+mark_start() { git rev-parse HEAD >"$state/$id.start"; } # execution (re)starts from a checked commit
+
+advise() {
+  if [ -d "$work/holdout/$id" ] && [ ! -d ".agents-fw/holdout/$id" ]; then
+    mkdir -p .agents-fw/holdout
+    printf '*\n' >.agents-fw/holdout/.gitignore
+    cp -R "$work/holdout/$id" ".agents-fw/holdout/$id"
+  fi
+  if [ "$(frame_status "$frame")" = blocked ]; then
+    task='The slice is blocked. Fix the cause: amend the Frame, or a wrong locked test of this slice (re-lock it). Then phase.sh advance it to executing, or through framed to tests-locked if you changed a test.'
+  else
+    task='Write this sub-spec, its Frame and its locked tests (.agents-fw/procedures/write-sub-spec.md, then write-tests.md). End with phase.sh advance to tests-locked. No production code. Do not split what fits one session.'
+  fi
+  session "$id" advisor "${AGENTS_FW_ADVISOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}" "$(prompt Advisor "$task")"
+  gated && return 0
+  if [ -d ".agents-fw/holdout/$id" ]; then # out of the clone before an Executor sees it
+    mkdir -p "$work/holdout"
+    rm -rf "${work:?}/holdout/${id:?}"
+    mv ".agents-fw/holdout/$id" "$work/holdout/$id"
+  fi
+  [ ! -f "$frame" ] || save 'chore(factory): record the phase' "$frame" docs/phases docs/handoffs
+  report=$(untouchable "$before")
+  case "$(frame_status "$frame")" in
+    tests-locked | executing)
+      [ "$(awk '/^id:/ { print $2; exit }' "$frame")" = "$id" ] || report="$report
+the header id must be $id"
+      { phase allowed "$frame"; phase locked "$frame"; } >"$state/$id.allowed"
+      # shellcheck disable=SC2046 # one path per word: Frame paths have no space
+      report=$report$(only_in "$before" $(cat "$state/$id.allowed") specs/ openspec/ docs/ ARCHITECTURE.md)
+      report=$report$(dirty | sed 's/^/uncommitted: /')
+      ;;
+    *) report="$report
+the phase is $(frame_status "$frame"), expected tests-locked" ;;
+  esac
+  if [ -n "$report" ]; then
+    discard "$before"
+    refuse advisor "$report"
+  else
+    mark_start
+    forget advisor
+    forget report
+  fi
+}
+
+execute() {
+  ledger=docs/phases/$id.jsonl
+  if [ "$(frame_status "$frame")" = tests-locked ]; then
+    phase advance "$frame" executing >/dev/null
+    save 'chore(factory): start execution' "$frame" docs/phases
+    mark_start
+  fi
+  cp "$ledger" "$state/$id.ledger"
+  command=${AGENTS_FW_EXECUTOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}
+  [ "$(count "$id.executor")" -lt $((attempts - 1)) ] || command=${AGENTS_FW_ESCALATION_CMD:-$command}
+  session "$id" executor "$command" "$(prompt Executor 'Implement this sub-spec (.agents-fw/procedures/execute.md). The phase is already executing: never advance it to executing yourself. End with phase.sh commit, then phase.sh finish. Blocked: phase.sh block.')"
+  gated && return 0
+  # The base of the block check is ours: no rewritten ledger, no second start (check-diff would forget).
+  lines=$(awk 'END { print NR }' "$state/$id.ledger")
+  if ! head -n "$lines" "$ledger" 2>/dev/null | cmp -s - "$state/$id.ledger" ||
+    tail -n "+$((lines + 1))" "$ledger" | grep -q '"to":"executing"'; then
+    discard "$before"
+    refuse executor 'the phase ledger was rewritten or execution was restarted; the session was discarded'
+    return 0
+  fi
+  save 'chore(factory): record the phase' "$frame" docs/phases docs/handoffs
+  case "$(frame_status "$frame")" in
+    review | blocked)
+      # Both lead to a new base, so nothing out of scope may survive.
+      if ! report=$(scope); then
+        discard "$(cat "$state/$id.start")"
+        refuse executor "$report
+The work since the start of the execution was discarded."
+      elif [ "$(frame_status "$frame")" = blocked ]; then
+        printf '%s\n' "$((attempts - 1))" >"$state/$id.executor"
+        refuse executor "blocked by the Executor: $(tail -n 1 "$ledger")"
+      fi
+      ;;
+    *) refuse executor 'the session ended before phase.sh finish; continue from the commits and the last handoff' ;;
+  esac
+}
+
+send_back() { # send_back <report>: review -> executing
+  phase advance "$frame" executing >/dev/null
+  save 'chore(factory): back to the Executor' "$frame" docs/phases
+  mark_start
+  refuse executor "$1"
+}
+
+review() {
+  if [ "$(cat "$state/$id.checked" 2>/dev/null)" != "$(git rev-parse HEAD)" ]; then
+    if ! report=$(check_delivery); then
+      send_back "$report"
+      return 0
+    fi
+    save 'chore(factory): record the checks' docs/phases
+  fi
+  evidence=${frame%.md}
+  case "$frame" in */frame.md) evidence=$(dirname "$frame") ;; esac
+  session "$id" reviewer "${AGENTS_FW_REVIEWER_CMD:-${AGENTS_FW_AGENT_CMD:-}}" "$(prompt Reviewer "Review the diff since $base (.agents-fw/procedures/review.md, steps 1 and 3 to 9). The gate, all tests and the holdouts already pass. Write only $evidence/review.md: one 'O<n>: pass|fail' line per obligation, then 'Verdict: approve' or 'Verdict: changes'. Do not advance the phase.")"
+  gated && return 0
+  bad=$(only_in "$before" "$evidence/review.md" docs/handoffs/)$(dirty)
+  if [ -n "$bad" ]; then
+    discard "$before"
+    git rev-parse HEAD >"$state/$id.checked"
+    refuse reviewer "$bad"
+  elif grep -q '^Verdict: changes' "$evidence/review.md" 2>/dev/null; then
+    send_back "$(cat "$evidence/review.md")"
+  elif ! grep -q '^Verdict: approve' "$evidence/review.md" 2>/dev/null; then
+    git rev-parse HEAD >"$state/$id.checked"
+    refuse reviewer "no verdict in $evidence/review.md"
+  else
+    if [ -n "$(sealed)" ]; then
+      published=$(AGENTS_FW_HOLDOUT_DIR=$work/holdout bash "$script_dir/holdout.sh" publish "$frame")
+      save 'test(factory): publish the held-out tests' "$published" docs/phases
+      run_holdout >/dev/null || { park "$id" 'the held-out tests changed result after the review'; return 0; }
+    fi
+    if ! report=$(phase advance "$frame" 'done' 2>&1); then
+      git rev-parse HEAD >"$state/$id.checked"
+      refuse reviewer "$report"
+      return 0
+    fi
+    row_done
+    save 'docs(factory): slice done' "$frame" docs/phases specs/SPEC_MASTER.md
+  fi
+}
+
+row_done() {
+  awk -F'|' -v OFS='|' -v p="$frame" '{ q = $3; gsub(/[` \t]/, "", q) } q == p { $5 = " done " } { print }' \
+    specs/SPEC_MASTER.md >"$state/$id.master"
+  cat "$state/$id.master" >specs/SPEC_MASTER.md
+}
+
+merge_moved() { # merge the trunk into the slice; the index is the only file with a known resolution
+  git merge -q -m "chore(factory): merge the trunk into $id" -m "Spec: $frame" FETCH_HEAD >/dev/null 2>&1 && return 0
+  if [ "$(git diff --name-only --diff-filter=U)" = specs/SPEC_MASTER.md ]; then
+    git checkout -q --theirs specs/SPEC_MASTER.md
+    row_done
+    git add specs/SPEC_MASTER.md
+    git commit -q -m "chore(factory): merge the trunk into $id" -m "Spec: $frame"
+    return 0
+  fi
+  git merge --abort
+  return 1
+}
+
+restart() { # restart <reason>: only a rebuild on the new trunk can help
+  : >"$state/$id.restart"
+  park "$id" "$1 (retry rebuilds the slice on the new trunk)"
+}
+
+trunk_moved() { ! git merge-base --is-ancestor "$(git -C "$root" rev-parse HEAD)" HEAD 2>/dev/null; }
+
+merge_trunk() { # move the trunk to the clone's HEAD, by fast-forward only
+  [ "$(git -C "$root" symbolic-ref -q --short HEAD)" = "$trunk" ] || die 2 "the repository left $trunk; switch back and run again"
+  git -C "$root" fetch -q "$clone" HEAD
+  git -C "$root" merge -q --ff-only FETCH_HEAD || die 2 'the trunk has local changes; commit them and run again'
+}
+
+integrate() {
+  [ ! -f "$state/$id.premerge" ] || discard "$(cat "$state/$id.premerge")"
+  if ! report=$(scope); then
+    park "$id" "$report"
+    return 0
+  fi
+  if trunk_moved; then
+    git rev-parse HEAD >"$state/$id.premerge" # test the combination first
+    git fetch -q "$root" HEAD
+    if ! merge_moved; then
+      restart 'conflict with commits made on the trunk meanwhile'
+      return 0
+    fi
+    if ! report=$(fresh_tests); then
+      restart "tests fail once merged with the trunk: $(printf '%s' "$report" | tail -n 5)"
+      return 0
+    fi
+  fi
+  merge_trunk
+  close_clone "$id"
+  say "$id merged into $trunk"
+}
+
+deliver() { # deliver <frame>: until the row is merged or parked
+  frame=$1
+  id=$(row_id "$frame")
+  valid_id "$id" || die 2 "invalid row path: $frame"
+  open_clone "$id"
+  while [ ! -e "$parked/$id" ]; do
+    case "$(frame_status "$frame")" in
+      draft | framed | blocked) advise ;;
+      tests-locked | executing) execute ;;
+      review) review ;;
+      'done') integrate; break ;;
+    esac
+  done
+  cd "$root"
+}
+
+plan() { # first backlog line -> master rows
+  id=plan
+  frame=specs/SPEC_MASTER.md
+  open_clone plan
+  while [ ! -e "$parked/plan" ]; do
+    items=$(todo .)
+    rows "$frame" >"$state/plan.rows"
+    session plan planner "${AGENTS_FW_PLANNER_CMD:-${AGENTS_FW_ADVISOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}}" "$(prompt PM "Take the first '- [ ]' line of specs/BACKLOG.md. Add its vertical slices as 'draft' rows at the end of the table in specs/SPEC_MASTER.md, with new sub-spec paths (WF-3: one row when it fits one session). Tick the line '- [x]'. Change nothing else, write no sub-spec.")"
+    gated && break
+    rows "$frame" >"$state/plan.after"
+    bad=$(only_in "$before" specs/SPEC_MASTER.md specs/BACKLOG.md)$(dirty)
+    [ "$(todo .)" -eq $((items - 1)) ] || bad="$bad
+exactly one backlog line must be ticked"
+    lines=$(awk 'END { print NR }' "$state/plan.rows")
+    head -n "$lines" "$state/plan.after" | cmp -s - "$state/plan.rows" || bad="$bad
+existing rows changed"
+    [ "$(awk 'END { print NR }' "$state/plan.after")" -gt "$lines" ] || bad="$bad
+no row added"
+    if [ -n "$bad" ]; then
+      discard "$before"
+      refuse planner "$bad"
+      continue
+    fi
+    if trunk_moved; then
+      close_clone plan # plan again on top of it
+      open_clone plan
+      continue
+    fi
+    merge_trunk
+    close_clone plan
+    say 'backlog line planned'
+    break
+  done
+  cd "$root"
+}
+
+next_row() { # first open row that is not parked
+  rows specs/SPEC_MASTER.md | while read -r path status; do
+    [ "$status" != 'done' ] && [ ! -e "$parked/$(row_id "$path")" ] || continue
+    printf '%s\n' "$path"
+    break
+  done
+}
+
+parked_list() { [ ! -d "$parked" ] || (cd "$parked" && for f in *; do [ ! -f "$f" ] || printf '%s: %s\n' "$f" "$(head -n 1 "$f")"; done); }
+
+run() {
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --max) [ "$#" -ge 2 ] || usage; max=$2; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  case "$max" in '' | *[!0-9]*) die 2 '--max must be a number' ;; esac
+  stopped
+  [ "${AGENTS_FW_ORCHESTRATED:-}" != 1 ] || die 2 'a session cannot start the factory that runs it (AUTO-7)'
+  [ -n "${AGENTS_FW_TEST_CMD:-}" ] || die 2 'AGENTS_FW_TEST_CMD is required: the command that runs all tests'
+  if [ -z "${AGENTS_FW_AGENT_CMD:-}" ]; then
+    [ -n "${AGENTS_FW_ADVISOR_CMD:-}" ] && [ -n "${AGENTS_FW_EXECUTOR_CMD:-}" ] && [ -n "${AGENTS_FW_REVIEWER_CMD:-}" ] ||
+      die 2 'set AGENTS_FW_AGENT_CMD, or the ADVISOR, EXECUTOR and REVIEWER commands'
+  fi
+  trunk=$(git symbolic-ref -q --short HEAD) || die 2 'the repository is not on a branch'
+  [ -f specs/SPEC_MASTER.md ] || die 2 'no specs/SPEC_MASTER.md'
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || die 2 'the repository has uncommitted changes'
+  mkdir -p "$state" "$parked" "$work/logs" "$work/clones"
+  if ! mkdir "$work/lock" 2>/dev/null; then
+    ! kill -0 "$(cat "$work/lock/pid" 2>/dev/null)" 2>/dev/null || die 2 'another factory is running'
+  fi
+  printf '%s\n' "$$" >"$work/lock/pid"
+  trap 'rm -f "${work:?}/lock/pid"; rmdir "${work:?}/lock"' EXIT
+  trap 'exit 130' INT TERM
+  while :; do
+    stopped
+    row=$(next_row)
+    if [ -n "$row" ]; then
+      deliver "$row"
+    elif [ "$(todo .)" -gt 0 ] 2>/dev/null && [ ! -e "$parked/plan" ]; then
+      plan
+    else
+      break
+    fi
+  done
+  waiting=$(parked_list)
+  [ -n "$waiting" ] || { say 'everything is delivered'; exit 0; }
+  printf 'factory: waiting for you:\n%s\n' "$waiting"
+  exit 3
+}
+
+[ "$#" -ge 1 ] || usage
+action=$1
+shift
+case "$action" in
+  run) run "$@" ;;
+  status)
+    rows specs/SPEC_MASTER.md | awk '{ n[$2]++ } END { for (s in n) printf "%s: %s\n", s, n[s] }' | sort
+    printf 'backlog: %s\nsessions: %s\n' "$(todo .)" "$(awk 'END { print NR }' "$work/journal.tsv" 2>/dev/null || echo 0)"
+    parked_list | sed 's/^/parked /'
+    ;;
+  retry)
+    [ "$#" -eq 1 ] && valid_id "$1" && [ -f "$parked/$1" ] || die 2 'usage: factory.sh retry <parked id>'
+    id=$1
+    rm -f "${parked:?}/${id:?}" "${work:?}/clones/${id:?}/.agents-fw/.state/human-gate"
+    for f in advisor executor reviewer planner routed; do forget "$f"; done
+    [ ! -e "$state/$id.restart" ] || close_clone "$id"
+    say "$id will be resumed by the next run"
+    ;;
+  *) usage ;;
+esac
