@@ -3,7 +3,7 @@ id: 26-fallback-isolation
 status: in-progress
 branch: feat/26-fallback-isolation
 tier: medium
-locked_at:
+locked_at: 154aa3d9f3c009cb30ee32f6597744458405b83a
 locked_tests:
   - tests/test_fallback.sh
 ---
