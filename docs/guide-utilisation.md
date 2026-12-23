@@ -529,8 +529,9 @@ Fonctionnement :
 - Le handoff affiche la ligne `Ledger:`, qui reprend ce que le journal a enregistré, et non ce que
   l'agent affirme.
 
-Ce que ça garantit : les tests sont absents de l'arbre de travail et du diff. Les denies de
-lecture découragent l'Executor de les lire, sans le garantir.
+Ce que ça garantit : les tests sont absents de l'arbre de travail et du diff. Côté Kilo, un deny
+propre à l'Executor le décourage de les lire, sans le garantir. L'exemple Claude n'en a pas : ses denies
+valent pour tous les rôles et bloqueraient aussi l'Advisor, qui doit écrire ces tests.
 
 ## 14g. Mesurer le déterminisme (run-report)
 

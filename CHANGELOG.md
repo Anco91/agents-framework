@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: se
 - WF-3 says when not to split a feature.
 
 ### Fixed
+- The Claude settings example no longer denies `Read(./.agents-fw/holdout/**)`: the rule applied to every role and to writes, so the Advisor could not write the held-out tests (TEST-9) and the factory parked every slice. Existing projects must remove the line from `.claude/settings.json` by hand.
 - Plain sub-specs without OpenSpec (26): `review.md` and published holdouts live in `specs/<id>/`, so one sub-spec can no longer reach `done` with another's approval, and the block check no longer allows all of `specs/`. A sub-spec still in `review` must move `specs/review.md` to `specs/<id>/review.md`.
 - `templates/SUB_SPEC.md` has the `phase:`, `holdout_sha:` and `## Obligations` fields the scripts read.
 - `write-sub-spec.md` and `write-master-spec.md` no longer ask the human to validate (AUTO-1).
