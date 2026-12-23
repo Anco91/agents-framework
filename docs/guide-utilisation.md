@@ -338,8 +338,19 @@ export AGENTS_FW_REVIEWER_CMD="$AGENTS_FW_ADVISOR_CMD"
 bash .agents-fw/scripts/factory.sh run --max 8
 ```
 
-Pour chaque ligne : planification, cadrage et tests verrouillés, exécution, contrôles, review, fusion
-dans la branche locale. Une session neuve par rôle. Rien n'est poussé.
+Pour chaque ligne : planification, cadrage et tests verrouillés, exécution, contrôles, PR et
+CI, review, puis fusion sur GitHub. Une session neuve par rôle. La branche locale suit.
+
+- **GitHub** : il faut un dépôt distant `origin`, la commande `gh` connectée (`gh auth login`), le droit de
+  pousser et les « merge commits » autorisés (un squash perdrait les commits de tests verrouillés). C'est
+  vérifié avant la première session. Pousse ton backlog avant de lancer : des commits locaux non poussés
+  arrêtent l'usine au lieu d'être publiés sans te le dire.
+- **CI** : tout doit être vert sur le commit exact. Rouge : retour à l'Executor avec les logs. Annulée,
+  absente ou trop longue (`AGENTS_FW_CI_TIMEOUT`, 1 h) : la ligne est mise de côté avec sa PR ouverte,
+  `retry` relit la CI. Sans workflow dans le dépôt, seuls les contrôles de l'usine décident.
+- **Jetons** : `GH_TOKEN` et `GITHUB_TOKEN` sont retirés de l'environnement des agents et des tests. La CI,
+  elle, exécute le code des agents : ne lui donne pas de secrets de production.
+- **Sans GitHub** : `AGENTS_FW_PUBLISH=local` fusionne seulement en local.
 
 - **Contrôles** : l'usine les refait elle-même, avec ses propres scripts et tous les tests sur un clone
   neuf. Elle refuse une tranche qui touche un test déjà intégré, un chemin protégé ou un fichier hors

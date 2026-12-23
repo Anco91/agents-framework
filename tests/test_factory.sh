@@ -9,6 +9,7 @@ ROOT=$(CDPATH='' cd -- "$TEST_DIR/.." && pwd -P)
 new_project
 
 factory="$ROOT/framework/scripts/factory.sh"
+export AGENTS_FW_PUBLISH=local # GitHub: test_factory_github.sh
 export STUB="$TEST_ROOT/stub.sh" LOG="$TEST_ROOT/log" FW="$ROOT/framework"
 
 # One stub plays every role. MODE selects a misbehaviour. A feature "x" is src/x holding "x".
