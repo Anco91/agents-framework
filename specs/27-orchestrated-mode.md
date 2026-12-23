@@ -3,7 +3,7 @@ id: 27-orchestrated-mode
 status: in-progress
 branch: feat/27-orchestrated-mode
 tier: small
-locked_at:
+locked_at: 74c4cf022ff990a30df07579c963f0ccccb734e0
 locked_tests:
   - tests/test_orchestrated.sh
 ---
