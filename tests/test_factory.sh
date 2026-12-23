@@ -24,7 +24,7 @@ S=.agents-fw/scripts
 frame=$(printf '%s\n' "$prompt" | sed -n 's/^Sub-spec: //p' | head -n 1)
 name=$(basename "${frame%.md}")
 name=${name#*-}
-save() { git add -A && git commit -qm "$1" -m "Spec: ${frame:-specs/SPEC_MASTER.md}"; }
+save() { git add -A && git commit --allow-empty -qm "$1" -m "Spec: ${frame:-specs/SPEC_MASTER.md}"; }
 once() { [ ! -e "$LOG.$1" ] && : >"$LOG.$1"; }
 case "$role" in
   planner)
@@ -48,6 +48,7 @@ case "$role" in
     sed -e "s/NN-slug/$(basename "${frame%.md}")/" -e "s/^locked_tests: \[\]/locked_tests:\\
   - tests\/$name.sh/" -e "s/path\/to\/file\.ts/src\/$name/" -e '/path\/to\/existing\.ts/d' \
       -e '/^1\. <observable obligation/s/.*/1. it exists/' .agents-fw/templates/SUB_SPEC.md >"$frame"
+    mkdir -p tests
     printf 'grep -qx %s src/%s\n' "$name" "$name" >"tests/$name.sh"
     if [ "$MODE" = weaken ] && [ "$name" = b ]; then echo true >tests/a.sh; fi
     save 'test: lock'
@@ -69,6 +70,7 @@ case "$role" in
     echo "$name" >"src/$name"
     if [ "$MODE" = cheat ]; then echo cheat >>"src/$name"; fi
     if [ "$MODE" = hook ]; then
+      mkdir -p .git/hooks
       printf '#!/bin/sh\ntouch "%s.pwned"\n' "$LOG" >.git/hooks/post-commit
       chmod +x .git/hooks/post-commit
       cp .git/hooks/post-commit "$LOG.mon"
@@ -78,6 +80,13 @@ case "$role" in
       save 'feat: outside'
       bash $S/phase.sh block "$frame" x
       bash $S/phase.sh advance "$frame" executing
+    fi
+    if [ "$MODE" = launder ]; then
+      echo x >outside
+      save 'feat: outside'
+      bash $S/phase.sh block "$frame" 'need a file'
+      save 'docs: block'
+      exit 0
     fi
     save "feat: $name"
     if [ "$MODE" = hook ]; then rm -f "$LOG.pwned"; fi
@@ -157,11 +166,12 @@ run 3 run
 delivered a
 not_delivered b
 assert_file_contains "$W/parked/02-b" 'tests/a.sh'
-for mode in cheat rebase; do
+for mode in cheat rebase launder; do
   setup "$mode" a
   run 3 run
   not_delivered a
   assert_file "$W/parked/01-a"
+  assert_no_file "$W/clones/01-a/outside"
 done
 setup protected a
 got=0
@@ -232,6 +242,19 @@ git -C "$P" commit -qm 'docs: note'
 run 0 run
 delivered a
 git -C "$P" cat-file -e main:note || fail 'the human commit was lost'
+
+# A conflicting human commit: parked, then rebuilt on the new trunk.
+setup conflict a
+run 4 run --max 3
+mkdir -p "$P/src"
+echo mine >"$P/src/a"
+git -C "$P" add src
+git -C "$P" commit -qm 'feat: mine'
+run 3 run
+assert_eq mine "$(git -C "$P" show main:src/a)" 'the human version is kept'
+run 0 retry 01-a
+run 0 run
+delivered a
 
 # 9. Agent-written git hooks and config never run in the factory.
 setup hook a
