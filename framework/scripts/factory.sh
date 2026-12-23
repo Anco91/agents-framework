@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Software factory (AUTO-8): plays the PM from outside the sessions. Turns specs/BACKLOG.md and open
 # master rows into merged slices: one fresh session per role in a throw-away clone, every check run
-# here, fast-forward merge into the local trunk. It never pushes.
+# here, then a pull request merged on GitHub once its CI is green (publish-github.sh).
 # usage: factory.sh run [--max <sessions>] | status | retry <id>
 # Agent commands read the prompt on stdin, in the clone: AGENTS_FW_AGENT_CMD, or per role
 #   AGENTS_FW_{PLANNER,ADVISOR,EXECUTOR,REVIEWER,ESCALATION}_CMD (escalation: last Executor attempt).
 # AGENTS_FW_TEST_CMD (required) runs all tests; AGENTS_FW_SETUP_CMD installs dependencies;
 # AGENTS_FW_HOLDOUT_CMD runs the tests in $HOLDOUT_DIR; AGENTS_FW_PROTECTED adds protected paths.
+# AGENTS_FW_PUBLISH=local merges into the local trunk instead; AGENTS_FW_REMOTE (origin).
 # exit: 0 finished or stopped, 2 configuration, 3 finished with parked rows, 4 --max, 5 host failure
 set -eu
 
@@ -15,6 +16,10 @@ attempts=${AGENTS_FW_MAX_ATTEMPTS:-3}
 retry_wait=${AGENTS_FW_RETRY_WAIT:-900}
 host_retries=${AGENTS_FW_HOST_RETRIES:-24}
 max=40
+publish=${AGENTS_FW_PUBLISH:-github}
+remote=${AGENTS_FW_REMOTE:-origin}
+gh_token=${GH_TOKEN:-${GITHUB_TOKEN:-}}
+unset GH_TOKEN GITHUB_TOKEN # never for an agent or a test command
 
 die() { # die <code> <message>
   printf 'factory: %s\n' "$2" >&2
@@ -38,6 +43,7 @@ rows() { # rows <master>: "<path> <status>" per numbered row
 }
 row_id() { case "$1" in */frame.md) basename "$(dirname "$1")" ;; *) basename "$1" .md ;; esac; }
 valid_id() { case "$1" in '' | *[!A-Za-z0-9_-]*) return 1 ;; esac; }
+outcome() { awk -F'|' -v p="$1" '{ q = $3; gsub(/[` \t]/, "", q) } q == p { t = $4; gsub(/^[ \t]+|[ \t]+$/, "", t); print t; exit }' specs/SPEC_MASTER.md; }
 todo() { grep -c '^- \[ \] ' "$1/specs/BACKLOG.md" 2>/dev/null || true; }
 count() { cat "$state/$1" 2>/dev/null || printf 0; }
 phase() { bash "$script_dir/phase.sh" "$@"; }
@@ -324,6 +330,16 @@ review() {
       return 0
     fi
     save 'chore(factory): record the checks' docs/phases
+    if [ "$publish" = github ]; then # red CI goes back to the Executor, before a review is paid for
+      git -C "$root" fetch -q "$clone" HEAD
+      verdict=0
+      github check "factory/$id" "$(git rev-parse HEAD)" "$id: $(outcome "$frame")" || verdict=$?
+      case "$verdict" in
+        0) ;;
+        1) send_back "$report"; return 0 ;;
+        *) park "$id" "GitHub: $report"; return 0 ;;
+      esac
+    fi
   fi
   evidence=${frame%.md}
   case "$frame" in */frame.md) evidence=$(dirname "$frame") ;; esac
@@ -381,8 +397,56 @@ restart() { # restart <reason>: only a rebuild on the new trunk can help
 
 trunk_moved() { ! git merge-base --is-ancestor "$(git -C "$root" rev-parse HEAD)" HEAD 2>/dev/null; }
 
+on_trunk() { [ "$(git -C "$root" symbolic-ref -q --short HEAD)" = "$trunk" ] || die 2 "the repository left $trunk; switch back and run again"; }
+
+network() { # network <message>: wait before another try, or give up
+  stopped
+  refused=$((refused + 1))
+  [ "$refused" -le "$host_retries" ] || die 5 "$1"
+  say "$1; next try in ${retry_wait}s"
+  sleep "$retry_wait"
+}
+
+github() { # github <publish-github.sh args...>: its exit code, its report in $report
+  refused=0
+  while :; do
+    code=0
+    report=$(
+      cd "$root"
+      [ -z "$gh_token" ] || export GH_TOKEN="$gh_token"
+      AGENTS_FW_TRUNK=$trunk AGENTS_FW_REMOTE=$remote AGENTS_FW_PUSHED_DIR=$work/pushed \
+        bash "$script_dir/publish-github.sh" "$@" 2>&1
+    ) || code=$?
+    [ "$code" -ne 2 ] || die 2 "$report"
+    [ "$code" -eq 5 ] || return "$code"
+    network "$report"
+  done
+}
+
+sync_trunk() { # the local trunk follows GitHub; commits only known here are never published silently
+  [ "$publish" = github ] || return 0
+  on_trunk
+  refused=0
+  until git -C "$root" fetch -q "$remote" "$trunk" 2>/dev/null; do network "cannot fetch $remote/$trunk"; done
+  git -C "$root" merge-base --is-ancestor HEAD FETCH_HEAD ||
+    die 2 "$(git -C "$root" rev-list --count FETCH_HEAD..HEAD) commit(s) on $trunk are not pushed: git push $remote $trunk, then run again"
+  git -C "$root" merge -q --ff-only FETCH_HEAD || die 2 'the trunk has local changes; commit and push them, then run again'
+}
+
+land() { # land <title>: 0 the trunk has the clone's HEAD, 3 the trunk moved, else refused ($report)
+  if [ "$publish" = local ]; then
+    merge_trunk
+    return 0
+  fi
+  git -C "$root" fetch -q "$clone" HEAD
+  landed=0
+  github merge "factory/$id" "$(git rev-parse HEAD)" "$1" "$(git -C "$root" rev-parse HEAD)" || landed=$?
+  [ "$landed" -ne 0 ] || sync_trunk
+  return "$landed"
+}
+
 merge_trunk() { # move the trunk to the clone's HEAD, by fast-forward only
-  [ "$(git -C "$root" symbolic-ref -q --short HEAD)" = "$trunk" ] || die 2 "the repository left $trunk; switch back and run again"
+  on_trunk
   git -C "$root" fetch -q "$clone" HEAD
   git -C "$root" merge -q --ff-only FETCH_HEAD || die 2 'the trunk has local changes; commit them and run again'
 }
@@ -393,6 +457,7 @@ integrate() {
     park "$id" "$report"
     return 0
   fi
+  sync_trunk
   if trunk_moved; then
     git rev-parse HEAD >"$state/$id.premerge" # test the combination first
     git fetch -q "$root" HEAD
@@ -405,7 +470,13 @@ integrate() {
       return 0
     fi
   fi
-  merge_trunk
+  verdict=0
+  land "$id: $(outcome "$frame")" || verdict=$?
+  case "$verdict" in
+    0) ;;
+    3) integrate; return 0 ;;
+    *) park "$id" "GitHub: $report"; return 0 ;;
+  esac
   close_clone "$id"
   say "$id merged into $trunk"
 }
@@ -426,38 +497,46 @@ deliver() { # deliver <frame>: until the row is merged or parked
   cd "$root"
 }
 
+plan_session() { # leaves plan.ready when the planning commit is acceptable
+  items=$(todo .)
+  rows "$frame" >"$state/plan.rows"
+  session plan planner "${AGENTS_FW_PLANNER_CMD:-${AGENTS_FW_ADVISOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}}" "$(prompt PM "Take the first '- [ ]' line of specs/BACKLOG.md. Add its vertical slices as 'draft' rows at the end of the table in specs/SPEC_MASTER.md, with new sub-spec paths (WF-3: one row when it fits one session). Tick the line '- [x]'. Change nothing else, write no sub-spec.")"
+  gated && return 0
+  rows "$frame" >"$state/plan.after"
+  bad=$(only_in "$before" specs/SPEC_MASTER.md specs/BACKLOG.md)$(dirty)
+  [ "$(todo .)" -eq $((items - 1)) ] || bad="$bad
+exactly one backlog line must be ticked"
+  lines=$(awk 'END { print NR }' "$state/plan.rows")
+  head -n "$lines" "$state/plan.after" | cmp -s - "$state/plan.rows" || bad="$bad
+existing rows changed"
+  [ "$(awk 'END { print NR }' "$state/plan.after")" -gt "$lines" ] || bad="$bad
+no row added"
+  if [ -n "$bad" ]; then
+    discard "$before"
+    refuse planner "$bad"
+  else
+    : >"$state/plan.ready"
+  fi
+}
+
 plan() { # first backlog line -> master rows
   id=plan
   frame=specs/SPEC_MASTER.md
   open_clone plan
   while [ ! -e "$parked/plan" ]; do
-    items=$(todo .)
-    rows "$frame" >"$state/plan.rows"
-    session plan planner "${AGENTS_FW_PLANNER_CMD:-${AGENTS_FW_ADVISOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}}" "$(prompt PM "Take the first '- [ ]' line of specs/BACKLOG.md. Add its vertical slices as 'draft' rows at the end of the table in specs/SPEC_MASTER.md, with new sub-spec paths (WF-3: one row when it fits one session). Tick the line '- [x]'. Change nothing else, write no sub-spec.")"
-    gated && break
-    rows "$frame" >"$state/plan.after"
-    bad=$(only_in "$before" specs/SPEC_MASTER.md specs/BACKLOG.md)$(dirty)
-    [ "$(todo .)" -eq $((items - 1)) ] || bad="$bad
-exactly one backlog line must be ticked"
-    lines=$(awk 'END { print NR }' "$state/plan.rows")
-    head -n "$lines" "$state/plan.after" | cmp -s - "$state/plan.rows" || bad="$bad
-existing rows changed"
-    [ "$(awk 'END { print NR }' "$state/plan.after")" -gt "$lines" ] || bad="$bad
-no row added"
-    if [ -n "$bad" ]; then
-      discard "$before"
-      refuse planner "$bad"
-      continue
+    [ -e "$state/plan.ready" ] || plan_session
+    [ -e "$state/plan.ready" ] || continue # refused or gated: again, unless it is parked
+    sync_trunk
+    verdict=3
+    if ! trunk_moved; then
+      verdict=0
+      land 'plan: next backlog line' || verdict=$?
     fi
-    if trunk_moved; then
-      close_clone plan # plan again on top of it
-      open_clone plan
-      continue
-    fi
-    merge_trunk
-    close_clone plan
-    say 'backlog line planned'
-    break
+    case "$verdict" in
+      0) close_clone plan; say 'backlog line planned'; break ;;
+      3) close_clone plan; open_clone plan ;; # plan again on top of the new trunk
+      *) park plan "GitHub: $report" ;;
+    esac
   done
   cd "$root"
 }
@@ -497,8 +576,14 @@ run() {
   printf '%s\n' "$$" >"$work/lock/pid"
   trap 'rm -f "${work:?}/lock/pid"; rmdir "${work:?}/lock"' EXIT
   trap 'exit 130' INT TERM
+  case "$publish" in
+    local) ;;
+    github) github preflight || die 2 "$report" ;;
+    *) die 2 'AGENTS_FW_PUBLISH must be github or local' ;;
+  esac
   while :; do
     stopped
+    sync_trunk
     row=$(next_row)
     if [ -n "$row" ]; then
       deliver "$row"

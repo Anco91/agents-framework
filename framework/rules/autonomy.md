@@ -50,8 +50,9 @@ rest. Cite rules by ID.
 - **AUTO-8 MUST** — Continuous delivery runs through `scripts/factory.sh run`, started once from a
   terminal. It opens every session itself: nobody pastes a block or opens a session by hand. An agent
   asked to deliver a backlog from inside a session does not claim that a human must renew it: it
-  finishes its slice and names this command. The factory merges only what passed its own gate, all
-  tests on a fresh clone and the holdouts. An integrated locked test never changes there; a new
+  finishes its slice and names this command. A slice is delivered when the factory has pushed its
+  branch and GitHub has merged its PR: own gate, all tests on a fresh clone, holdouts, review, then
+  every CI check green on that exact commit. A cancelled or missing check is not green. An integrated locked test never changes there; a new
   behaviour that contradicts one is a human gate, and the row is parked while the others go on.
   A wrong locked test of an undelivered slice is re-locked by the Advisor without a human.
   Why: a session cannot replace itself, a program outside it can.
