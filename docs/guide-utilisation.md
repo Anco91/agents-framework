@@ -321,6 +321,12 @@ master est `done`, qu'une session n'a écrit aucun nouveau handoff, que `.agents
 après `--max` sessions. Code de sortie : 0 fini ou en attente de toi, 3 pas de progrès, 4 max atteint,
 5 commande en échec.
 
+### Quand un programme pilote les agents
+
+Une usine logicielle qui lance elle-même chaque session et fusionne après sa propre porte définit
+`AGENTS_FW_ORCHESTRATED=1` (AUTO-7). L'agent joue alors un seul rôle sur une seule sous-spec, commite et
+s'arrête : ni push, ni PR, ni merge, ni sous-agent. `relay.sh` refuse de démarrer dans ce mode.
+
 ## 12. Protections de coût
 
 - Une clé OpenRouter par outil, avec plafond de crédit.

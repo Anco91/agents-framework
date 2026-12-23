@@ -18,6 +18,7 @@ or in `ARCHITECTURE.md` > Decisions. **MAY** is an option. Cite rules by ID in r
   vertically (one observable outcome, end to end), at most 150 lines, touching about 8 production
   files or fewer. Bigger: split it.
   Why: one sub-spec = one branch = one PR = one session. Small slices ship, review and resume fast.
+  Do not split what already fits one sub-spec: each slice pays again for reading, framing and review.
   - Good: "List charges filtered by period" (schema + filter + service + route + list view).
   - Bad: "All the Prisma models", then "all the services", then "all the pages" (layer slicing:
     nothing is usable until the end, every session needs every layer in context).

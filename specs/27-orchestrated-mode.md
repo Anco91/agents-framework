@@ -1,6 +1,6 @@
 ---
 id: 27-orchestrated-mode
-status: in-progress
+status: review
 branch: feat/27-orchestrated-mode
 tier: small
 locked_at: 74c4cf022ff990a30df07579c963f0ccccb734e0

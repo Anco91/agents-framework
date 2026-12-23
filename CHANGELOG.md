@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: se
 
 ## [Unreleased]
 
+### Added
+- Orchestrated mode (27): with `AGENTS_FW_ORCHESTRATED=1` a program plays the PM (AUTO-7). Sessions do one role, commit and stop; `relay.sh` refuses to start.
+- WF-3 says when not to split a feature.
+
 ### Fixed
 - Plain sub-specs without OpenSpec (26): `review.md` and published holdouts live in `specs/<id>/`, so one sub-spec can no longer reach `done` with another's approval, and the block check no longer allows all of `specs/`. A sub-spec still in `review` must move `specs/review.md` to `specs/<id>/review.md`.
 - `templates/SUB_SPEC.md` has the `phase:`, `holdout_sha:` and `## Obligations` fields the scripts read.

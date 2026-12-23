@@ -1,6 +1,6 @@
 ---
 id: 26-fallback-isolation
-status: review
+status: done
 branch: feat/26-fallback-isolation
 tier: medium
 locked_at: 154aa3d9f3c009cb30ee32f6597744458405b83a
