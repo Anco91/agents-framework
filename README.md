@@ -82,6 +82,9 @@ First action: implement periodToRange in packages/shared/src/domain/period.ts
 **Équipe autonome** : un PM (`agents-fw-pm`) mène un kickoff par change, tranche lui-même avec
 l'option recommandée et ne s'arrête qu'aux portes GIT-7 (`framework/rules/autonomy.md`).
 
+**Usine** : `factory.sh run` livre `specs/BACKLOG.md` sans session à ouvrir à la main : une session neuve
+par rôle, contrôles refaits hors des agents, fusion locale (voir le guide).
+
 **Sessions enchaînées** : `relay.sh` relance une session neuve avec le dernier handoff, jusqu'à la
 fin ou une porte humaine (`AGENTS_FW_RELAY_CMD`, voir le guide).
 
