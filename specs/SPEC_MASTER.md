@@ -59,3 +59,4 @@ can implement a slice without searching the workspace, and a strong Advisor keep
 | 23 | `specs/23-rtk-spike.md` | RTK token filter spike: not adopted (no session cost gain, pilot 2) | done | — |
 | 24 | `specs/24-enforce-control.md` | Pilot fixes: gauge limit relative to the starting context, Stop-time nudge when a frame is still executing | done | — |
 | 25 | `specs/25-lean-control.md` | One-call phase steps (commit, finish, block), init update tolerates the adopt backup | done | — |
+| 26 | `specs/26-fallback-isolation.md` | Plain sub-specs get their own review, holdouts and allow-list | done | — |

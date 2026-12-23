@@ -23,7 +23,8 @@ Rules: WF-3, ROLE-1, ARCH-6, CTX-3, CTX-4, LIB-1..3.
      ("no new date helper, use date-fns", "no useEffect", "no logic in the controller").
    - Cite the standard section the Executor must read (CTX-5), e.g. `frontend.md > Form kit`.
 6. Size check: ≤ 150 lines, ≤ ~8 production files. Bigger → split into two rows.
-7. Write the tests (`write-tests.md`), then set status `ready`, commit, ask the human to validate.
+7. Write the tests (`write-tests.md`), then set status `ready`, commit. The PM
+   validates it at the kickoff (WF-7); do not ask the human (AUTO-1).
 
 Frame quality test: could a cheap model implement it without opening any file outside the Read
 list and without choosing a name, a path, or a library? If not, the Frame is not done.

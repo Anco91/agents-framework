@@ -1,10 +1,12 @@
 ---
 id: NN-slug
 status: draft
+phase: draft
 branch: feat/NN-slug
 tier: medium
 locked_at:
 locked_tests: []
+holdout_sha:
 ---
 
 # NN — <Title>
@@ -19,6 +21,12 @@ Master: `specs/SPEC_MASTER.md` · Rules: WF-3, WF-7, ROLE-1..4, TEST-1..5
 
 <!-- Observable and checkable. Each one maps to a test or a manual check. -->
 1. <Given / when / then>
+
+## Obligations
+
+<!-- Numbered; the review answers each with `O<n>: pass|fail` in `specs/<id>/review.md` (TEST-9). -->
+
+1. <observable obligation from the acceptance criteria>
 
 ## Frame
 

@@ -80,7 +80,10 @@ case "$command" in
   publish)
     [ "$#" -eq 0 ] || usage
     [ "$(digest "$dir")" = "$(front holdout_sha "$frame")" ] || die "holdout digest mismatch"
-    target="$(dirname "$frame")/holdout"
+    case "$frame" in # a plain sub-spec publishes to its own folder, never to the shared specs/
+      */frame.md | frame.md) target="$(dirname "$frame")/holdout" ;;
+      *) target="${frame%.md}/holdout" ;;
+    esac
     [ ! -L "$target" ] || die "refusing symlinked target: $target"
     mkdir -p "$target"
     (cd "$dir" && find . -type f ! -name .gitignore) | while IFS= read -r f; do

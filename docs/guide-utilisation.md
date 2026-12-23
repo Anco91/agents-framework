@@ -298,7 +298,8 @@ laissent identique, octet par octet. C'est l'agent (ou toi) qui initialise OpenS
 Marche à suivre :
 
 1. Dans le projet : `openspec init --tools claude` (ou `npx -y @fission-ai/openspec@latest init --tools claude`).
-   Sans node, le cadre retombe sur le gabarit `SUB_SPEC.md` dans `specs/`.
+   Sans node, le cadre retombe sur le gabarit `SUB_SPEC.md` dans `specs/`. Chaque
+   sous-spec a alors son dossier `specs/<id>/` pour `review.md` et les tests cachés publiés.
 2. Dans `specs/SPEC_MASTER.md`, la colonne Sous-spec pointe vers `openspec/changes/<id>/frame.md`.
 3. Après `archive`, OpenSpec déplace le dossier vers `openspec/changes/archive/<date>-<id>/` : mettre à
    jour le chemin du master dans le même commit. L'`id` ne change jamais.
