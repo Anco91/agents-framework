@@ -42,9 +42,14 @@ frame_paths() { # paths listed under ### Create and ### Modify (first table cell
     { while (match(line, /`[^` ]+`/)) { print substr(line, RSTART + 1, RLENGTH - 2); line = substr(line, RSTART + RLENGTH) } }' "$1" | sort -u
 }
 
+evidence_dir() { # review.md and published holdouts: the change folder, or specs/<id>/ for a plain sub-spec
+  case "$1" in */frame.md | frame.md) dirname "$1" ;; *) printf '%s\n' "${1%.md}" ;; esac
+}
+
 allowed() { # allowed <frame> [<frame path>]: Frame paths, then directory prefixes ending with /
   frame_paths "$1"
-  printf '%s/\n' "$(dirname "${2:-$1}")" docs/handoffs docs/runs "$phases_dir"
+  case "${2:-$1}" in */frame.md | frame.md) ;; *) printf '%s\n' "${2:-$1}" specs/SPEC_MASTER.md ;; esac
+  printf '%s/\n' "$(evidence_dir "${2:-$1}")" docs/handoffs docs/runs "$phases_dir"
 }
 
 frame_id() {
@@ -168,12 +173,12 @@ check() { # check <frame> <to>: exit 1 with a reason when the transition check f
       fi
       ;;
     done)
-      review="$(dirname "$1")/review.md"
-      grep -q '^Verdict: approve' "$review" 2>/dev/null || die 1 "review.md has no 'Verdict: approve'"
+      review="$(evidence_dir "$1")/review.md"
+      grep -q '^Verdict: approve' "$review" 2>/dev/null || die 1 "$review has no 'Verdict: approve'"
       count=$(awk '/^#/ { s = ($0 ~ /^## Obligations[ \t]*$/); next } s && /^[0-9]+\. / { n++ } END { print n + 0 }' "$1")
       n=1
       while [ "$n" -le "$count" ]; do
-        grep -q "^O$n: pass" "$review" || die 1 "obligation O$n has no 'O$n: pass' in review.md"
+        grep -q "^O$n: pass" "$review" || die 1 "obligation O$n has no 'O$n: pass' in $review"
         n=$((n + 1))
       done
       expected=$(front holdout_sha "$1")

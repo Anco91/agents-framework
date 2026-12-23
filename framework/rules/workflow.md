@@ -70,7 +70,7 @@ or in `ARCHITECTURE.md` > Decisions. **MAY** is an option. Cite rules by ID in r
   (`openspec/changes/<id>/`: `proposal.md`, spec deltas, `design.md`, `tasks.md`) plus a framework
   `frame.md` with the header and the Frame. The flow explore → propose → tasks → apply → archive runs
   without stopping (`procedures/openspec-flow.md`). Scripts take the `frame.md` path. Without node, the
-  plain `templates/SUB_SPEC.md` is the fallback.
+  plain `templates/SUB_SPEC.md` is the fallback; its `review.md` and published holdouts live in `specs/<id>/`.
   Why: one clear, tool-supported path (explore, propose, tick tasks, archive) beats a home-made format.
 
 - **WF-10 MUST** — Phases change only through `scripts/phase.sh advance <frame> <to>`:

@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: se
 
 ## [Unreleased]
 
+### Fixed
+- Plain sub-specs without OpenSpec (26): `review.md` and published holdouts live in `specs/<id>/`, so one sub-spec can no longer reach `done` with another's approval, and the block check no longer allows all of `specs/`. A sub-spec still in `review` must move `specs/review.md` to `specs/<id>/review.md`.
+- `templates/SUB_SPEC.md` has the `phase:`, `holdout_sha:` and `## Obligations` fields the scripts read.
+- `write-sub-spec.md` and `write-master-spec.md` no longer ask the human to validate (AUTO-1).
+
 ## [1.1.0] - 2026-11-30
 
 Harness engineering: a code-enforced control plane. Pilot 3 (5 runs, trap task, cheapest Claude

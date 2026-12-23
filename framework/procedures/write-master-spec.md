@@ -14,9 +14,9 @@ Rules: WF-2, WF-4, WF-8.
 6. Write in detail only the first one or two (`write-sub-spec.md`). Others stay one line (WF-4).
 7. Put cross-cutting decisions (stack, libraries, folder layout) in `ARCHITECTURE.md` > Decisions,
    not in the master.
-8. Commit: `docs(specs): add master spec` and ask the human to validate.
+8. Commit: `docs(specs): add master spec` and continue with the first row (AUTO-1).
 
-Check before asking for validation:
+Check before going on:
 - [ ] No implementation detail in the master.
 - [ ] Every row has an observable outcome.
 - [ ] The first slice is shippable alone.
