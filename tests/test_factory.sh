@@ -55,6 +55,9 @@ case "$role" in
     sed -e "s/NN-slug/$(basename "${frame%.md}")/" -e "s/^locked_tests: \[\]/locked_tests:\\
   - tests\/$name.sh/" -e "s/path\/to\/file\.ts/src\/$name/" -e '/path\/to\/existing\.ts/d' \
       -e '/^1\. <observable obligation/s/.*/1. it exists/' .agents-fw/templates/SUB_SPEC.md >"$frame"
+    if [ "$MODE" = parallel ]; then
+      printf '\n## Parallel resources\n- write %s\n' "$name" >>"$frame"
+    fi
     mkdir -p tests
     printf 'grep -qx %s src/%s\n' "$name" "$name" >"tests/$name.sh"
     if [ "$MODE" = weaken ] && [ "$name" = b ]; then echo true >tests/a.sh; fi
@@ -71,6 +74,15 @@ case "$role" in
   executor)
     find . -path '*holdout*' -name h.sh -not -path './specs/*' | grep . >>"$LOG.seen" || true
     mkdir -p src
+    if [ "$MODE" = parallel ] && { [ "$name" = a ] || [ "$name" = c ]; }; then
+      : >"$LOG.wave.$name"
+      tries=0
+      while [ ! -f "$LOG.wave.a" ] || [ ! -f "$LOG.wave.c" ]; do
+        tries=$((tries+1))
+        [ "$tries" -lt 100 ] || exit 7
+        sleep 0.1
+      done
+    fi
     if [ "$MODE" = early ] && once early; then exit 0; fi
     if [ "$MODE" = limit ] && once limit; then exit 1; fi
     if [ "$MODE" = lazy ] && [ "$name" = a ]; then exit 0; fi
@@ -315,6 +327,19 @@ assert_eq 0 "$(wc -l <"$LOG" | tr -d ' ')" 'no session during unresolved lease'
 rmdir "$W/parallel-batch"
 run 0 run
 delivered a
+
+# Two independent executors genuinely overlap; the dependent row waits for integration.
+setup parallel
+printf '| 01 | specs/01-a.md | a | draft | — | — |\n| 02 | specs/02-b.md | b | draft | — | 01 |\n| 03 | specs/03-c.md | c | draft | — | — |\n' >>"$P/specs/SPEC_MASTER.md"
+git -C "$P" commit -qam 'docs: parallel graph'
+run 0 run --jobs 2
+delivered a
+delivered b
+delivered c
+assert_file "$LOG.wave.a"
+assert_file "$LOG.wave.c"
+assert_no_file "$W/parallel-batch"
+assert_eq 3 "$(sessions executor)" 'one executor per slice'
 
 # Configuration errors.
 setup config a
