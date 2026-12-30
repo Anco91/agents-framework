@@ -90,6 +90,34 @@ escalade éventuelle, puis parking et poursuite des tranches indépendantes.
 Les validations sont des programmes : verrous de tests, diff, tests complets, contrôles natifs,
 holdouts et CI. La pertinence sémantique du plan et des tests reste faillible.
 
+## Isolation optionnelle des sessions
+
+Le wrapper Docker est livré avec le framework. Préparer une image locale de confiance
+contenant Bash, Git, le CLI choisi, les dépendances du projet et la configuration
+non secrète du fournisseur. L'image n'est pas téléchargée automatiquement.
+
+```sh
+export AGENTS_FW_CONTAINER_IMAGE="$MY_TRUSTED_AGENT_IMAGE"
+export AGENTS_FW_EXECUTOR_CMD='bash .agents-fw/scripts/agent-container.sh opencode'
+# Pour accéder à un serveur d'inférence, choisir explicitement un réseau Docker dédié.
+export AGENTS_FW_CONTAINER_NETWORK=agent-inference
+# Pour les API distantes, transmettre uniquement les variables nécessaires.
+export AGENTS_FW_CONTAINER_ENV='OPENAI_API_KEY OPENAI_BASE_URL'
+```
+
+Le réseau par défaut est none. Préférer un réseau dédié avec le serveur d'inférence,
+et prévoir les restrictions d'egress de l'hôte pour les services distants.
+La session est limitée par UID/GID, capabilities, rootfs en lecture seule, mémoire,
+CPU, pids et montage du clone seul. Configurer les limites avec
+AGENTS_FW_CONTAINER_MEMORY, AGENTS_FW_CONTAINER_CPUS et AGENTS_FW_CONTAINER_PIDS.
+Le HOME temporaire ne reçoit pas les fichiers du home hôte : utiliser une configuration
+dans l'image ou des variables API explicitement autorisées.
+Pas de socket Docker, agent SSH ou identifiants GitHub transmis. Ne pas mettre de
+secrets dans l'image, le dépôt, ni le prompt ; utiliser un daemon de confiance,
+de préférence rootless. Le wrapper isole les sessions agent, pas les commandes SETUP/TEST/CHECK
+qui restent exécutées par la factory : elles doivent aussi être des commandes de confiance
+et être isolées si elles exécutent du code non fiable. Le runtime réel reste à éprouver.
+
 ## Sécurité et limites
 
 Un clone Git ne protège ni l'hôte ni les fichiers hors clone d'une commande agent. Exécuter
@@ -97,5 +125,5 @@ les wrappers dans un conteneur ou une VM à privilèges minimaux, avec accès r�
 limités, et garder les identifiants de publication hors de l'environnement des agents.
 Le sceau ne remplace pas l'isolation. Les portes GIT-7 existantes restent valides ; une action
 imprévue et dangereuse doit être parquée, pas approuvée par un autre LLM. Cette version ne
-fournit pas de sandbox, de mesure de coût par modèle, de clients API propriétaires,
+fournit pas de garantie de sandbox absolue, de mesure de coût par modèle, de clients API propriétaires,
 ni de déploiement autonome en production.
