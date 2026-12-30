@@ -27,7 +27,11 @@ case "$action" in
     [ "$#" -eq 2 ] || die 'reserve <available-slots> <plan>'
     positive "$1"
     [ -f "$2" ] || die 'missing plan'
-    [ ! -e "$work/lock" ] || die 'sequential factory lock exists'
+    if [ -e "$work/lock" ]; then
+      [ -n "${AGENTS_FW_COORDINATOR_PID:-}" ] &&
+        [ "$(cat "$work/lock/pid" 2>/dev/null)" = "$AGENTS_FW_COORDINATOR_PID" ] ||
+        die 'sequential factory lock exists'
+    fi
     [ ! -e "$batch" ] && [ ! -L "$batch" ] || die 'unresolved batch exists'
     ids=$(awk '
       {

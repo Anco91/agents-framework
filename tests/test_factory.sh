@@ -118,6 +118,11 @@ case "$role" in
     if [ "$MODE" = changes ] && once changes; then verdict=changes; fi
     if [ "$MODE" = meddle ] && once meddle; then echo z >>"src/$name"; fi
     printf 'O1: pass\nVerdict: %s\n' "$verdict" >"${frame%.md}/review.md"
+    combined=$(printf '%s\n' "$prompt" | sed -n "s/.*'Combined-SHA: \([0-9a-f]*\)'.*/\1/p")
+    if [ -n "$combined" ] && [ "$MODE" = stale-combined ]; then exit 0; fi
+    if [ -n "$combined" ]; then
+      printf 'Combined-SHA: %s\n' "$combined" >>"${frame%.md}/review.md"
+    fi
     save 'docs: review'
     ;;
 esac
@@ -300,6 +305,16 @@ run 0 run
 delivered a
 git -C "$P" cat-file -e main:note || fail 'the human commit was lost'
 
+# A reviewer that reuses the pre-combination verdict must never land the slice.
+setup stale-combined a
+run 4 run --max 3
+echo note >"$P/note"
+git -C "$P" add note
+git -C "$P" commit -qm 'docs: note'
+run 3 run
+not_delivered a
+assert_file_contains "$W/parked/01-a" 'combined review did not approve'
+
 # A conflicting human commit: parked, then rebuilt on the new trunk.
 setup conflict a
 run 4 run --max 3
@@ -340,6 +355,8 @@ assert_file "$LOG.wave.a"
 assert_file "$LOG.wave.c"
 assert_no_file "$W/parallel-batch"
 assert_eq 3 "$(sessions executor)" 'one executor per slice'
+[ "$(sessions reviewer)" -ge 4 ] || fail 'combined trunk was not reviewed'
+git -C "$P" show main:specs/03-c/review.md | grep -Eq '^Combined-SHA: [0-9a-f]{40}$' || fail 'combined review not bound to SHA'
 
 # Configuration errors.
 setup config a

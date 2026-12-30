@@ -2,7 +2,7 @@
 # Software factory (AUTO-8): plays the PM from outside the sessions. Turns specs/BACKLOG.md and open
 # master rows into merged slices: one fresh session per role in a throw-away clone, every check run
 # here, then a pull request merged on GitHub once its CI is green (publish-github.sh).
-# usage: factory.sh run [--max <sessions>] | status | retry <id>
+# usage: factory.sh run [--max <sessions>] [--jobs <1..8>] | status | retry <id>
 # Agent commands read the prompt on stdin, in the clone: AGENTS_FW_AGENT_CMD, or per role
 #   AGENTS_FW_{PLANNER,ADVISOR,EXECUTOR,REVIEWER,ESCALATION}_CMD (escalation: last Executor attempt).
 # AGENTS_FW_<ROLE>_MODEL is optional metadata; AGENTS_FW_ROLE/SLICE_ID/MODEL are passed to commands.
@@ -18,6 +18,8 @@ attempts=${AGENTS_FW_MAX_ATTEMPTS:-3}
 retry_wait=${AGENTS_FW_RETRY_WAIT:-900}
 host_retries=${AGENTS_FW_HOST_RETRIES:-24}
 max=40
+jobs=1
+parallel_worker=0
 publish=${AGENTS_FW_PUBLISH:-github}
 remote=${AGENTS_FW_REMOTE:-origin}
 gh_token=${GH_TOKEN:-${GITHUB_TOKEN:-}}
@@ -28,7 +30,7 @@ die() { # die <code> <message>
   exit "$1"
 }
 say() { printf 'factory: %s\n' "$*"; }
-usage() { die 2 'usage: factory.sh run [--max <sessions>] | status | retry <id>'; }
+usage() { die 2 'usage: factory.sh run [--max <sessions>] [--jobs <1..8>] | status | retry <id>'; }
 
 root=$(git rev-parse --show-toplevel 2>/dev/null) || die 2 'not a git repository'
 cd "$root"
@@ -37,6 +39,7 @@ case "$work" in /?*) ;; *) die 2 'AGENTS_FW_WORK_DIR must be an absolute path' ;
 case "$work/" in "$root"/*) die 2 'AGENTS_FW_WORK_DIR must be outside the repository' ;; esac
 state=$work/state
 parked=$work/parked
+journal=$work/journal.tsv
 
 # --- small helpers -------------------------------------------------------------------------------
 rows() { # rows <master>: "<path> <status>" per numbered row
@@ -135,7 +138,7 @@ session() { # session <id> <role> <command> <prompt>: one fresh session, whateve
     stopped
     [ "$sessions" -lt "$max" ] || { say "--max $max sessions reached; run again to continue"; exit 4; }
     budget_code=0
-    budget_check || budget_code=$?
+    [ "$parallel_worker" -eq 1 ] || budget_check || budget_code=$?
     [ "$budget_code" -eq 0 ] || die "$budget_code" 'persistent agent budget prevents another session'
     sessions=$((sessions + 1))
     before=$(git rev-parse HEAD)
@@ -155,7 +158,8 @@ session() { # session <id> <role> <command> <prompt>: one fresh session, whateve
     seconds=$(($(date +%s) - start))
     sanitize "$1"
     cost=$(meter "$log" "$2" "$model" "$1")
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$code" "$seconds" "$log" "$model" "$cost" >>"$work/journal.tsv"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$code" "$seconds" "$log" "$model" "$cost" >>"$journal"
+    [ "$parallel_worker" -ne 1 ] || return 0
     # A quick failure without a commit is the host (limit, network, wrong command), not the agent.
     if [ "$code" -eq 0 ] || [ "$seconds" -ge 60 ] || [ "$(git rev-parse HEAD)" != "$before" ]; then
       succeeded=1
@@ -288,6 +292,9 @@ advise() {
     task='The slice is blocked. Fix the cause: amend the Frame, or a wrong locked test of this slice (re-lock it). Then phase.sh advance it to executing, or through framed to tests-locked if you changed a test.'
   else
     task='Write this sub-spec, its Frame and its locked tests (.agents-fw/procedures/write-sub-spec.md, then write-tests.md). End with phase.sh advance to tests-locked. No production code. Do not split what fits one session.'
+  fi
+  if [ "$jobs" -gt 1 ]; then
+    task="$task If independent parallel execution is safe, declare all shared domain resources in ## Parallel resources as '- read name' or '- write name'. Otherwise leave it empty."
   fi
   session "$id" advisor "${AGENTS_FW_ADVISOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}" "$(prompt Advisor "$task")"
   gated && return 0
@@ -504,6 +511,28 @@ merge_trunk() { # move the trunk to the clone's HEAD, by fast-forward only
   git -C "$root" merge -q --ff-only FETCH_HEAD || die 2 'the trunk has local changes; commit them and run again'
 }
 
+review_combined() { # re-review the result against the new trunk, not an earlier SHA
+  combined_ok=1
+  evidence=${frame%.md}
+  case "$frame" in */frame.md) evidence=$(dirname "$frame") ;; esac
+  current_trunk=$(git -C "$root" rev-parse HEAD)
+  reviewed=$(git rev-parse HEAD)
+  session "$id" reviewer "${AGENTS_FW_REVIEWER_CMD:-${AGENTS_FW_AGENT_CMD:-}}" "$(prompt Reviewer "The trunk advanced. Re-review the combined commit relative to $current_trunk. Tests and sealed holdouts pass. Write only $evidence/review.md: one 'O<n>: pass|fail' per obligation, 'Combined-SHA: $reviewed' and 'Verdict: approve' or 'Verdict: changes'. Commit your verdict.")"
+  [ ! -e .agents-fw/.state/human-gate ] || return 0
+  [ "$(git rev-parse HEAD)" != "$reviewed" ] || return 0
+  bad=$(only_in "$before" "$evidence/review.md")$(dirty)
+  [ -z "$bad" ] || return 0
+  grep -qx "Combined-SHA: $reviewed" "$evidence/review.md" || return 0
+  grep -qx 'Verdict: approve' "$evidence/review.md" || return 0
+  obligations=$(awk '/^#/ {s=($0 ~ /^## Obligations[ \t]*$/);next} s && /^[0-9]+\. / {n++} END {print n+0}' "$frame")
+  n=1
+  while [ "$n" -le "$obligations" ]; do
+    grep -qx "O$n: pass" "$evidence/review.md" || return 0
+    n=$((n+1))
+  done
+  combined_ok=0
+}
+
 integrate() {
   [ ! -f "$state/$id.premerge" ] || discard "$(cat "$state/$id.premerge")"
   if ! report=$(scope); then
@@ -522,8 +551,15 @@ integrate() {
       restart 'conflict with commits made on the trunk meanwhile'
       return 0
     fi
-    if ! report=$(design_check 2>&1 && fresh_tests); then
+    if ! report=$(design_check 2>&1 && fresh_tests && { [ -z "$(sealed)" ] || run_holdout; }); then
       restart "tests fail once merged with the trunk: $(printf '%s' "$report" | tail -n 5)"
+      return 0
+    fi
+    save 'chore(factory): record combined holdout checks' docs/phases
+    # Explicit status; do not make a whole session run under an errexit-suppressing conditional.
+    review_combined
+    if [ "$combined_ok" -ne 0 ]; then
+      restart 'combined review did not approve the current trunk combination'
       return 0
     fi
   fi
@@ -611,15 +647,106 @@ next_row() { # first dependency-ready row that is not parked
   done
 }
 
+# --- bounded parallel executor wave (the coordinator remains the sole publisher) ----------------
+lease() {
+  AGENTS_FW_COORDINATOR_PID=$$ bash "$script_dir/parallel-leases.sh" "$work" "$@"
+}
+parallel_capacity() {
+  remaining=$((max - sessions))
+  total_limit=${AGENTS_FW_MAX_TOTAL_SESSIONS:-0}
+  if [ "$total_limit" -gt 0 ]; then
+    used=$(awk 'END {print NR}' "$work/journal.tsv" 2>/dev/null || echo 0)
+    left=$((total_limit - used))
+    [ "$left" -ge "$remaining" ] || remaining=$left
+  fi
+  [ "$remaining" -le "$jobs" ] || remaining=$jobs
+  printf '%s\n' "$remaining"
+}
+parallel_wave() { # prepares serially, launches one executor session per leased clone, then collects
+  wave_launched=0
+  [ "$jobs" -gt 1 ] || return 0
+  budget_code=0
+  budget_check || budget_code=$?
+  [ "$budget_code" -ne 4 ] || return 0
+  [ "$budget_code" -eq 0 ] || die "$budget_code" 'invalid agent budget'
+  cap=$(parallel_capacity)
+  [ "$cap" -ge 2 ] || return 0
+  ready_paths=$(bash "$script_dir/dependencies.sh" ready specs/SPEC_MASTER.md)
+  prepared=0
+  while IFS= read -r frame; do
+    [ -n "$frame" ] || continue
+    id=$(row_id "$frame")
+    [ ! -e "$parked/$id" ] || continue
+    open_clone "$id"
+    while [ ! -e "$parked/$id" ]; do
+      case "$(frame_status "$frame")" in
+        draft|framed|blocked) advise ;;
+        tests-locked) prepared=$((prepared+1)); break ;;
+        *) cd "$root"; return 0 ;; # resume the existing slice sequentially
+      esac
+    done
+    cd "$root"
+    [ "$prepared" -lt "$jobs" ] || break
+  done <<< "$ready_paths"
+  cap=$(parallel_capacity)
+  [ "$cap" -ge 2 ] || return 0
+  batch=$(bash "$script_dir/parallel-plan.sh" specs/SPEC_MASTER.md "$work" "$cap")
+  count_batch=$(printf '%s\n' "$batch" | awk 'NF{n++} END{print n+0}')
+  [ "$count_batch" -ge 2 ] || return 0
+  printf '%s\n' "$batch" >"$work/parallel-plan"
+  lease reserve "$cap" "$work/parallel-plan"
+  wave_launched=1
+  while IFS= read -r frame; do
+    id=$(row_id "$frame")
+    if [ -e "$root/.agents-fw/STOP" ]; then lease cancel "$id"; continue; fi
+    lease dispatch "$id"
+    (
+      trap - EXIT INT TERM
+      parallel_worker=1; sessions=0; max=1
+      journal=$work/parallel-batch/$id.journal
+      open_clone "$id"
+      execute
+    ) >"$work/logs/parallel-$id.log" 2>&1 &
+    pid=$!
+    lease start "$id" "$pid"
+  done <<< "$batch"
+  while IFS= read -r frame; do
+    id=$(row_id "$frame")
+    lease_file=$work/parallel-batch/$id.state
+    [ "$(cut -f 1 "$lease_file")" = running ] || continue
+    pid=$(cut -f 2 "$lease_file")
+    worker_code=0
+    wait "$pid" || worker_code=$?
+    lease finish "$id" "$worker_code"
+    sessions=$((sessions+1))
+    worker_journal=$work/parallel-batch/$id.journal
+    if [ -f "$worker_journal" ]; then
+      cat "$worker_journal" >>"$work/journal.tsv"
+    else
+      printf '%s\t%s\texecutor\t125\t0\t%s\t\tunknown\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$id" "$work/logs/parallel-$id.log" >>"$work/journal.tsv"
+      park "$id" 'parallel worker returned no session journal'
+    fi
+    if [ "$worker_code" -ne 0 ]; then park "$id" "parallel worker failed (exit $worker_code)"; fi
+  done <<< "$batch"
+  lease close
+  cd "$root"
+}
+
 parked_list() { [ ! -d "$parked" ] || (cd "$parked" && for f in *; do [ ! -f "$f" ] || printf '%s: %s\n' "$f" "$(head -n 1 "$f")"; done); }
 
 run() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --max) [ "$#" -ge 2 ] || usage; max=$2; shift 2 ;;
+      --jobs) [ "$#" -ge 2 ] || usage; jobs=$2; shift 2 ;;
       *) usage ;;
     esac
   done
+  case "$jobs" in [1-8]) ;; *) die 2 '--jobs must be 1..8' ;; esac
+  if [ "${AGENTS_FW_MAX_AGENT_SECONDS:-0}" != 0 ] || [ "${AGENTS_FW_MAX_COST_MICROS:-0}" != 0 ] || [ -n "${AGENTS_FW_METER_CMD:-}" ]; then
+    [ "$jobs" = 1 ] || say 'time/cost meter configured; using sequential execution'
+    jobs=1
+  fi
   case "$max" in '' | *[!0-9]*) die 2 '--max must be a number' ;; esac
   stopped
   if [ "${AGENTS_FW_MAX_COST_MICROS:-0}" != 0 ] && [ -z "${AGENTS_FW_METER_CMD:-}" ]; then
@@ -659,8 +786,11 @@ run() {
     sync_trunk
     design_check || die 2 "design baseline changed"
     row=$(next_row) || die 2 "invalid dependency graph"
-    if [ -n "$row" ]; then
-      deliver "$row"
+    if [ "$jobs" -gt 1 ] && [ "$(todo .)" -gt 0 ] && [ ! -e "$parked/plan" ]; then
+      plan # establish the full DAG before selecting independent slices
+    elif [ -n "$row" ]; then
+      parallel_wave
+      if [ "$wave_launched" -ne 1 ]; then deliver "$row"; fi
     elif [ "$(todo .)" -gt 0 ] 2>/dev/null && [ ! -e "$parked/plan" ]; then
       plan
     else
