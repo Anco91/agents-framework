@@ -56,6 +56,10 @@ case "$1" in
   reviewer)
     mkdir -p "${frame%.md}"
     printf 'O1: pass\nVerdict: approve\n' >"${frame%.md}/review.md"
+    combined=$(printf '%s\n' "$prompt" | sed -n "s/.*'Combined-SHA: \([0-9a-f]*\)'.*/\1/p")
+    if [ -n "$combined" ]; then
+      printf 'Combined-SHA: %s\n' "$combined" >>"${frame%.md}/review.md"
+    fi
     save 'docs: review'
     ;;
 esac
