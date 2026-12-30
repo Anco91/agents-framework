@@ -22,6 +22,13 @@ OpenSpec change `openspec/changes/<change-id>/`: goal in `proposal.md`, acceptan
 
 Map each scenario to a subcutaneous or pure-function test; UI smoke tests only if explicitly scoped.
 
+## Parallel resources
+
+<!-- Optional: only for explicitly prepared parallel work. List all shared business resources
+     as "- read <resource>" or "- write <resource>", including contracts, migrations, registry.
+     Missing or ambiguous declarations mean sequential execution. File paths are derived
+     from the Frame. Never claim independence just because files differ. -->
+
 ## Obligations
 
 <!-- Numbered; the review answers each with `O<n>: pass|fail` (TEST-9). -->

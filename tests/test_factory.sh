@@ -307,6 +307,15 @@ run 0 run
 delivered a
 assert_no_file "$LOG.pwned"
 
+# An unresolved parallel batch prevents a sequential worker from stealing the same slices.
+setup parallel-lock a
+mkdir -p "$W/parallel-batch"
+run 2 run
+assert_eq 0 "$(wc -l <"$LOG" | tr -d ' ')" 'no session during unresolved lease'
+rmdir "$W/parallel-batch"
+run 0 run
+delivered a
+
 # Configuration errors.
 setup config a
 got=0

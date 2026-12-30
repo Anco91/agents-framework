@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Coordinator-owned lease state machine. Never signals a worker or dispatches commands.
+# usage: parallel-leases.sh <absolute-work-dir> reserve <available-slots> <plan> |
+#   dispatch <id> | start <id> <pid> | finish <id> <exit> | cancel <id> | status | close
+set -eu
+die() { printf 'parallel-leases: %s\n' "$*" >&2; exit 2; }
+[ "$#" -ge 2 ] || die 'work directory and action required'
+work=$1; action=$2; shift 2
+case "$work" in /*) ;; *) die 'work directory must be absolute' ;; esac
+[ -d "$work" ] && [ ! -L "$work" ] || die 'work directory must exist and not be a symlink'
+batch=$work/parallel-batch
+lock=$work/parallel-lease-lock
+mkdir "$lock" 2>/dev/null || die 'lease lock is held; recover only after verifying the coordinator stopped'
+trap 'rmdir "$lock"' EXIT
+valid_id() { case "$1" in ''|*[!A-Za-z0-9_-]*) die 'invalid slice id' ;; esac; }
+positive() { case "$1" in ''|0*|*[!0-9]*) die 'expected positive integer' ;; esac; }
+state() {
+  [ -f "$batch/$1.state" ] && [ ! -L "$batch/$1.state" ] || die "unknown lease $1"
+  cut -f 1 "$batch/$1.state"
+}
+write_state() {
+  printf '%s\t%s\n' "$2" "$3" >"$batch/$1.tmp"
+  mv "$batch/$1.tmp" "$batch/$1.state"
+}
+case "$action" in
+  reserve)
+    [ "$#" -eq 2 ] || die 'reserve <available-slots> <plan>'
+    positive "$1"
+    [ -f "$2" ] || die 'missing plan'
+    [ ! -e "$work/lock" ] || die 'sequential factory lock exists'
+    [ ! -e "$batch" ] && [ ! -L "$batch" ] || die 'unresolved batch exists'
+    ids=$(awk '
+      {
+        if ($0 !~ /^(specs|openspec)\/[A-Za-z0-9_.\/-]+\.md$/ || $0 ~ /(^|\/)\.\.(\/|$)/ || $0 ~ /\/\//) {bad=1; next}
+        n=split($0,p,"/"); id=p[n]; if (id=="frame.md") id=p[n-1]; else sub(/\.md$/,"",id)
+        if(id !~ /^[A-Za-z0-9_-]+$/ || seen[id]++) {bad=1; next}
+        print id "\t" $0
+      }
+      END {if(bad || NR==0) exit 2}' "$2") || die 'invalid or duplicate plan rows'
+    count=$(printf '%s\n' "$ids" | awk 'END {print NR}')
+    [ "$count" -le "$1" ] || die 'batch exceeds reserved capacity'
+    # Directory existence is a durable fail-closed marker even if interrupted during writing.
+    mkdir "$batch"
+    printf '%s\n' "$ids" >"$batch/manifest"
+    while IFS="$(printf '\t')" read -r id frame; do
+      printf '%s\n' "$frame" >"$batch/$id.frame"
+      write_state "$id" reserved -
+    done <<< "$ids"
+    ;;
+  dispatch|start|finish|cancel)
+    [ "$#" -ge 1 ] || die 'slice id required'
+    id=$1; valid_id "$id"; current=$(state "$id")
+    case "$action" in
+      dispatch) [ "$#" -eq 1 ] && [ "$current" = reserved ] || die 'not reserved'
+        write_state "$id" launching - ;;
+      start)
+        [ "$#" -eq 2 ] && [ "$current" = launching ] || die 'not launching'
+        positive "$2"; write_state "$id" running "$2" ;;
+      finish)
+        [ "$#" -eq 2 ] && [ "$current" = running ] || die 'not running'
+        case "$2" in ''|*[!0-9]*) die 'invalid exit code' ;; esac
+        [ "$2" -le 255 ] || die 'invalid exit code'
+        pid=$(cut -f 2 "$batch/$id.state")
+        if kill -0 "$pid" 2>/dev/null || [ -n "$(ps -p "$pid" -o pid= 2>/dev/null)" ]; then
+          die 'worker still exists; wait before finishing lease'
+        fi
+        write_state "$id" finished "$2" ;;
+      cancel)
+        [ "$#" -eq 1 ] && [ "$current" = reserved ] || die 'only an undispatched reservation may be canceled'
+        write_state "$id" canceled - ;;
+    esac
+    ;;
+  status)
+    [ "$#" -eq 0 ] || die 'status takes no arguments'
+    [ -f "$batch/manifest" ] || die 'no complete active manifest'
+    while IFS="$(printf '\t')" read -r id frame; do
+      valid_id "$id"; state "$id" >/dev/null
+      printf '%s\t%s\t%s\n' "$id" "$frame" "$(cat "$batch/$id.state")"
+    done <"$batch/manifest"
+    ;;
+  close)
+    [ "$#" -eq 0 ] || die 'close takes no arguments'
+    [ -f "$batch/manifest" ] || die 'no complete active manifest'
+    while IFS="$(printf '\t')" read -r id frame; do
+      valid_id "$id"
+      case "$(state "$id")" in finished|canceled) ;; *) die "unresolved lease: $id ($frame)" ;; esac
+    done <"$batch/manifest"
+    mkdir -p "$work/parallel-history"
+    mv "$batch" "$work/parallel-history/$(date -u +%Y%m%dT%H%M%SZ)-$$"
+    ;;
+  *) die 'unknown action' ;;
+esac

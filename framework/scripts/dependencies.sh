@@ -10,6 +10,9 @@ $2 ~ /^[ \t]*[0-9]+[ \t]*$/ {
   if (id in status) error("duplicate ID " id)
   if (p in paths) error("duplicate path " p)
   if (p !~ /^(specs|openspec)\/[A-Za-z0-9_\/.-]+\.md$/ || p ~ /(^|\/)\.\.(\/|$)/) error("invalid path " p)
+  segments=split(p,parts,"/"); slice=parts[segments]
+  if(slice=="frame.md") slice=parts[segments-1]; else sub(/\.md$/,"",slice)
+  if(slice !~ /^[A-Za-z0-9_-]+$/ || slices[slice]++) error("duplicate or invalid slice state ID " slice)
   paths[p]=1; order[++n]=id; path[id]=p; status[id]=trim($5)
   deps[id]=trim($7)
 }
