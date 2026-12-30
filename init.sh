@@ -589,6 +589,8 @@ create_project_files() {
   }
   create_project_file "$FRAMEWORK_DIR/templates/ARCHITECTURE.md" "ARCHITECTURE.md" || return 1
   create_project_file "$FRAMEWORK_DIR/templates/SPEC_MASTER.md" "specs/SPEC_MASTER.md" || return 1
+  create_project_file "$FRAMEWORK_DIR/templates/PROJECT_DESIGN.md" "specs/PROJECT_DESIGN.md" || return 1
+  create_project_file "$FRAMEWORK_DIR/templates/BACKLOG.md" "specs/BACKLOG.md" || return 1
   if [ -e "$PROJECT/docs/handoffs/.gitkeep" ]; then
     printf 'unchanged  docs/handoffs/.gitkeep\n'
   else

@@ -5,6 +5,8 @@
 # usage: factory.sh run [--max <sessions>] | status | retry <id>
 # Agent commands read the prompt on stdin, in the clone: AGENTS_FW_AGENT_CMD, or per role
 #   AGENTS_FW_{PLANNER,ADVISOR,EXECUTOR,REVIEWER,ESCALATION}_CMD (escalation: last Executor attempt).
+# AGENTS_FW_<ROLE>_MODEL is optional metadata; AGENTS_FW_ROLE/SLICE_ID/MODEL are passed to commands.
+# AGENTS_FW_CHECK_CMD optionally runs native architecture/lint/build/security checks in fresh clone.
 # AGENTS_FW_TEST_CMD (required) runs all tests; AGENTS_FW_SETUP_CMD installs dependencies;
 # AGENTS_FW_HOLDOUT_CMD runs the tests in $HOLDOUT_DIR; AGENTS_FW_PROTECTED adds protected paths.
 # AGENTS_FW_PUBLISH=local merges into the local trunk instead; AGENTS_FW_REMOTE (origin).
@@ -102,6 +104,16 @@ close_clone() {
   rm -f "${state:?}/${1:?}".*
 }
 
+design_check() { bash "$script_dir/design-gate.sh" check; }
+role_model() {
+  case "$1" in
+    planner) printf '%s' "${AGENTS_FW_PLANNER_MODEL:-${AGENTS_FW_ADVISOR_MODEL:-}}" ;;
+    advisor) printf '%s' "${AGENTS_FW_ADVISOR_MODEL:-}" ;;
+    executor) printf '%s' "${AGENTS_FW_EXECUTOR_MODEL:-}" ;;
+    escalation) printf '%s' "${AGENTS_FW_ESCALATION_MODEL:-${AGENTS_FW_EXECUTOR_MODEL:-}}" ;;
+    reviewer) printf '%s' "${AGENTS_FW_REVIEWER_MODEL:-}" ;;
+  esac
+}
 sessions=0
 succeeded=0
 session() { # session <id> <role> <command> <prompt>: one fresh session, whatever its result
@@ -117,6 +129,7 @@ session() { # session <id> <role> <command> <prompt>: one fresh session, whateve
     start=$(date +%s)
     code=0
     AGENTS_FW_ORCHESTRATED=1 AGENTS_FW_TOOL_LIMIT=${AGENTS_FW_TOOL_LIMIT:-150} \
+      AGENTS_FW_ROLE="$2" AGENTS_FW_SLICE_ID="$1" AGENTS_FW_MODEL="$(role_model "$2")" \
       sh -c "$3" <"$state/$1.prompt" >"$log" 2>&1 || code=$?
     seconds=$(($(date +%s) - start))
     sanitize "$1"
@@ -140,7 +153,7 @@ You are the $1 of a software factory. A program plays the PM (AUTO-7). Follow AG
 Sub-spec: $frame
 $2
 Commit your work with the trailer "Spec: $frame". Never push, merge, dispatch an agent or ask the human.
-Integrated locked tests, .agents-fw/, .claude/ and CI files are immutable. If the work needs one of
+Integrated locked tests, approved project design/scope, .agents-fw/, .claude/ and CI files are immutable. If the work needs one of
 them changed, or hits another GIT-7 gate, write the reason in .agents-fw/.state/human-gate and stop.
 EOT
   [ ! -s "$state/$id.report" ] || printf '\nThe previous attempt was refused:\n%s\n' "$(tail -n 60 "$state/$id.report")"
@@ -161,7 +174,7 @@ untouchable() { # untouchable <from>: changed paths no agent may change
     if [ -e "$root/$path" ] && grep -qxF -- "$path" "$state/$id.integrated"; then
       printf 'integrated locked test changed: %s\n' "$path"
     fi
-    for p in .agents-fw/ .claude/ .github/ AGENTS.md CLAUDE.md ${AGENTS_FW_PROTECTED:-}; do
+    for p in .agents-fw/ .claude/ .github/ AGENTS.md CLAUDE.md specs/PROJECT_DESIGN.md specs/DESIGN_APPROVAL specs/BACKLOG.md ${AGENTS_FW_PROTECTED:-}; do
       case "$path" in "$p" | "$p"*) printf 'protected path changed: %s\n' "$path" ;; esac
     done
   done <"$state/$id.changed"
@@ -182,6 +195,12 @@ only_in() { # only_in <from> <path or prefix/...>: changed paths outside the lis
 scope() { # what the Executor changed is inside the Frame, and nothing untouchable moved
   bad=$(untouchable "$base")
   [ -z "$bad" ] || { printf '%s\n' "$bad"; return 1; }
+  design_check || return 1
+  if [ -f "$root/specs/DESIGN_APPROVAL" ]; then
+    cmp -s "$root/specs/DESIGN_APPROVAL" specs/DESIGN_APPROVAL || {
+      echo 'approval changed on trunk; rebuild this slice'; return 1;
+    }
+  fi
   phase check-diff "$frame" 2>&1 || return 1
   bash "$script_dir/gate.sh" "$frame" --base "$base" 2>&1 || return 1
 }
@@ -190,7 +209,7 @@ fresh_tests() { # all tests on a new clone of HEAD: nothing uncommitted or ignor
   rm -rf "${work:?}/verify"
   git clone -q --no-hardlinks "$clone" "$work/verify" 2>/dev/null || return 1
   code=0
-  (cd "$work/verify" && sh -c "${AGENTS_FW_SETUP_CMD:-:}" && sh -c "$AGENTS_FW_TEST_CMD") 2>&1 || code=$?
+  (cd "$work/verify" && sh -c "${AGENTS_FW_SETUP_CMD:-:}" && sh -c "${AGENTS_FW_CHECK_CMD:-:}" && sh -c "$AGENTS_FW_TEST_CMD") 2>&1 || code=$?
   rm -rf "${work:?}/verify"
   [ "$code" -eq 0 ] || printf 'the full test command failed (exit %s)\n' "$code"
   return "$code"
@@ -257,6 +276,9 @@ advise() {
   fi
   [ ! -f "$frame" ] || save 'chore(factory): record the phase' "$frame" docs/phases docs/handoffs
   report=$(untouchable "$before")
+  if ! result=$(design_check 2>&1); then report="$report
+$result"; fi
+  report=$report$(git diff --name-only "$before" HEAD -- specs/SPEC_MASTER.md specs/BACKLOG.md)
   case "$(frame_status "$frame")" in
     tests-locked | executing)
       [ "$(awk '/^id:/ { print $2; exit }' "$frame")" = "$id" ] || report="$report
@@ -288,8 +310,12 @@ execute() {
   fi
   cp "$ledger" "$state/$id.ledger"
   command=${AGENTS_FW_EXECUTOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}
-  [ "$(count "$id.executor")" -lt $((attempts - 1)) ] || command=${AGENTS_FW_ESCALATION_CMD:-$command}
-  session "$id" executor "$command" "$(prompt Executor 'Implement this sub-spec (.agents-fw/procedures/execute.md). The phase is already executing: never advance it to executing yourself. End with phase.sh commit, then phase.sh finish. Blocked: phase.sh block.')"
+  role=executor
+  if [ "$(count "$id.executor")" -ge $((attempts - 1)) ] && [ -n "${AGENTS_FW_ESCALATION_CMD:-}" ]; then
+    command=$AGENTS_FW_ESCALATION_CMD
+    role=escalation
+  fi
+  session "$id" "$role" "$command" "$(prompt Executor 'Implement this sub-spec (.agents-fw/procedures/execute.md). The phase is already executing: never advance it to executing yourself. End with phase.sh commit, then phase.sh finish. Blocked: phase.sh block.')"
   gated && return 0
   # The base of the block check is ours: no rewritten ledger, no second start (check-diff would forget).
   lines=$(awk 'END { print NR }' "$state/$id.ledger")
@@ -297,6 +323,11 @@ execute() {
     tail -n "+$((lines + 1))" "$ledger" | grep -q '"to":"executing"'; then
     discard "$before"
     refuse executor 'the phase ledger was rewritten or execution was restarted; the session was discarded'
+    return 0
+  fi
+  if ! git diff --quiet "$base" HEAD -- specs/SPEC_MASTER.md; then
+    discard "$(cat "$state/$id.start")"
+    refuse executor 'the delivery index is owned by the factory'
     return 0
   fi
   save 'chore(factory): record the phase' "$frame" docs/phases docs/handoffs
@@ -458,6 +489,10 @@ integrate() {
     return 0
   fi
   sync_trunk
+  if ! report=$(scope); then
+    restart "$report"
+    return 0
+  fi
   if trunk_moved; then
     git rev-parse HEAD >"$state/$id.premerge" # test the combination first
     git fetch -q "$root" HEAD
@@ -465,7 +500,7 @@ integrate() {
       restart 'conflict with commits made on the trunk meanwhile'
       return 0
     fi
-    if ! report=$(fresh_tests); then
+    if ! report=$(design_check 2>&1 && fresh_tests); then
       restart "tests fail once merged with the trunk: $(printf '%s' "$report" | tail -n 5)"
       return 0
     fi
@@ -499,11 +534,15 @@ deliver() { # deliver <frame>: until the row is merged or parked
 
 plan_session() { # leaves plan.ready when the planning commit is acceptable
   items=$(todo .)
-  rows "$frame" >"$state/plan.rows"
-  session plan planner "${AGENTS_FW_PLANNER_CMD:-${AGENTS_FW_ADVISOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}}" "$(prompt PM "Take the first '- [ ]' line of specs/BACKLOG.md. Add its vertical slices as 'draft' rows at the end of the table in specs/SPEC_MASTER.md, with new sub-spec paths (WF-3: one row when it fits one session). Tick the line '- [x]'. Change nothing else, write no sub-spec.")"
+  awk -F'|' '$2 ~ /^[ \t]*[0-9]+[ \t]*$/ {print}' "$frame" >"$state/plan.rows"
+  session plan planner "${AGENTS_FW_PLANNER_CMD:-${AGENTS_FW_ADVISOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}}" "$(prompt PM "Take the first '- [ ]' line of specs/BACKLOG.md. Add its vertical slices as 'draft' rows at the end of the table in specs/SPEC_MASTER.md, with new sub-spec paths and explicit dependency IDs when required (WF-3: one row when it fits one session). Tick the line '- [x]'. Change nothing else, write no sub-spec.")"
   gated && return 0
-  rows "$frame" >"$state/plan.after"
+  awk -F'|' '$2 ~ /^[ \t]*[0-9]+[ \t]*$/ {print}' "$frame" >"$state/plan.after"
   bad=$(only_in "$before" specs/SPEC_MASTER.md specs/BACKLOG.md)$(dirty)
+  if ! result=$(design_check 2>&1); then bad="$bad
+$result"; fi
+  if ! result=$(bash "$script_dir/dependencies.sh" ready "$frame" 2>&1); then bad="$bad
+$result"; fi
   [ "$(todo .)" -eq $((items - 1)) ] || bad="$bad
 exactly one backlog line must be ticked"
   lines=$(awk 'END { print NR }' "$state/plan.rows")
@@ -541,9 +580,10 @@ plan() { # first backlog line -> master rows
   cd "$root"
 }
 
-next_row() { # first open row that is not parked
-  rows specs/SPEC_MASTER.md | while read -r path status; do
-    [ "$status" != 'done' ] && [ ! -e "$parked/$(row_id "$path")" ] || continue
+next_row() { # first dependency-ready row that is not parked
+  ready=$(bash "$script_dir/dependencies.sh" ready specs/SPEC_MASTER.md) || return 2
+  printf '%s\n' "$ready" | while IFS= read -r path; do
+    [ -n "$path" ] && [ ! -e "$parked/$(row_id "$path")" ] || continue
     printf '%s\n' "$path"
     break
   done
@@ -569,6 +609,11 @@ run() {
   trunk=$(git symbolic-ref -q --short HEAD) || die 2 'the repository is not on a branch'
   [ -f specs/SPEC_MASTER.md ] || die 2 'no specs/SPEC_MASTER.md'
   [ -z "$(git status --porcelain --untracked-files=no)" ] || die 2 'the repository has uncommitted changes'
+  design_check || die 2 "design approval required"
+  if [ -f specs/DESIGN_APPROVAL ]; then
+    git ls-files --error-unmatch specs/PROJECT_DESIGN.md specs/BACKLOG.md specs/DESIGN_APPROVAL >/dev/null 2>&1 ||
+      die 2 'commit the approved design, backlog and approval first'
+  fi
   mkdir -p "$state" "$parked" "$work/logs" "$work/clones"
   if ! mkdir "$work/lock" 2>/dev/null; then
     ! kill -0 "$(cat "$work/lock/pid" 2>/dev/null)" 2>/dev/null || die 2 'another factory is running'
@@ -584,7 +629,8 @@ run() {
   while :; do
     stopped
     sync_trunk
-    row=$(next_row)
+    design_check || die 2 "design baseline changed"
+    row=$(next_row) || die 2 "invalid dependency graph"
     if [ -n "$row" ]; then
       deliver "$row"
     elif [ "$(todo .)" -gt 0 ] 2>/dev/null && [ ! -e "$parked/plan" ]; then
@@ -594,7 +640,12 @@ run() {
     fi
   done
   waiting=$(parked_list)
-  [ -n "$waiting" ] || { say 'everything is delivered'; exit 0; }
+  if [ -z "$waiting" ]; then
+    if rows specs/SPEC_MASTER.md | grep -qv ' done$'; then
+      die 3 'unfinished dependency-blocked rows'
+    fi
+    say 'everything is delivered'; exit 0
+  fi
   printf 'factory: waiting for you:\n%s\n' "$waiting"
   exit 3
 }

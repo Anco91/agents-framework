@@ -1,4 +1,4 @@
-# Python standard
+# Python profile — FastAPI and SQLAlchemy (opt-in)
 
 Same philosophy as TypeScript: pure core, CRUD + filter at the edge, libraries first.
 Code: `reference/python.md`.

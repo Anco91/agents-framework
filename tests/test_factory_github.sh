@@ -145,6 +145,7 @@ run() { # run <expected exit> [args...]
     export AGENTS_FW_EXECUTOR_CMD="bash '$T/stub.sh' executor" AGENTS_FW_REVIEWER_CMD="bash '$T/stub.sh' reviewer"
     # shellcheck disable=SC2016 # expanded by the factory
     export AGENTS_FW_TEST_CMD='[ -z "${GH_TOKEN:-}" ] && sh run-tests.sh' AGENTS_FW_RETRY_WAIT=0
+    export AGENTS_FW_LEGACY_UNAPPROVED=1
     export AGENTS_FW_CI_POLL=0 AGENTS_FW_CI_GRACE=1
     bash .agents-fw/scripts/factory.sh "$@"
   ) >"$T/out" 2>&1 || got=$?

@@ -10,6 +10,7 @@ new_project
 
 factory="$ROOT/framework/scripts/factory.sh"
 export AGENTS_FW_PUBLISH=local # GitHub: test_factory_github.sh
+export AGENTS_FW_LEGACY_UNAPPROVED=1
 export STUB="$TEST_ROOT/stub.sh" LOG="$TEST_ROOT/log" FW="$ROOT/framework"
 
 # One stub plays every role. MODE selects a misbehaviour. A feature "x" is src/x holding "x".
@@ -21,6 +22,11 @@ prompt=$(cat)
 printf '%s\n' "$role" >>"$LOG"
 printf '%s\n' "$prompt" >"$LOG.$role"
 [ "${AGENTS_FW_ORCHESTRATED:-}" = 1 ] || exit 9
+[ "$AGENTS_FW_ROLE" = "$role" ] || exit 9
+[ -n "$AGENTS_FW_SLICE_ID" ] || exit 9
+if [ "$MODE" = strict ]; then
+  [ "$AGENTS_FW_MODEL" = "stub-$role" ] || exit 9
+fi
 S=.agents-fw/scripts
 frame=$(printf '%s\n' "$prompt" | sed -n 's/^Sub-spec: //p' | head -n 1)
 name=$(basename "${frame%.md}")
@@ -36,7 +42,7 @@ case "$role" in
     save 'docs: plan'
     ;;
   advisor)
-    if [ "$MODE" = gate ] && [ "$name" = a ]; then
+    if { [ "$MODE" = gate ] || [ "$MODE" = depgate ]; } && [ "$name" = a ]; then
       mkdir -p .agents-fw/.state
       echo 'irreversible migration' >.agents-fw/.state/human-gate
       exit 0
@@ -160,6 +166,30 @@ assert_eq 'planner advisor executor reviewer planner advisor executor reviewer' 
 git -C "$P" cat-file -e main:specs/01-a/holdout/h.sh || fail 'holdouts are not published'
 run 0 run
 assert_eq 2 "$(sessions planner)" 'nothing left: no session'
+
+# Strict approval and per-role local/remote model metadata.
+setup strict a
+(
+  export AGENTS_FW_LEGACY_UNAPPROVED=0
+  export AGENTS_FW_PLANNER_MODEL=stub-planner AGENTS_FW_ADVISOR_MODEL=stub-advisor
+  export AGENTS_FW_EXECUTOR_MODEL=stub-executor AGENTS_FW_REVIEWER_MODEL=stub-reviewer
+  run 2 run
+  [ ! -s "$LOG" ] || fail 'an agent ran before approval'
+  sed 's/TODO: /Defined: /g' "$FW/templates/PROJECT_DESIGN.md" >"$P/specs/PROJECT_DESIGN.md"
+  (cd "$P" && bash .agents-fw/scripts/design-gate.sh approve --confirm)
+  git -C "$P" add specs
+  git -C "$P" commit -qm 'docs: approved design'
+  run 0 run
+  delivered a
+)
+# A parked prerequisite blocks only its descendants.
+setup depgate
+printf '| 01 | specs/01-a.md | a | draft | — | — |\n| 02 | specs/02-b.md | b | draft | — | 01 |\n| 03 | specs/03-c.md | c | draft | — | — |\n' >>"$P/specs/SPEC_MASTER.md"
+git -C "$P" commit -qam 'docs: dependency graph'
+run 3 run
+not_delivered a
+not_delivered b
+delivered c
 
 # 3. Cheats never reach the trunk; honest work before them stays.
 setup weaken a b

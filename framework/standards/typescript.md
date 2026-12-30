@@ -1,4 +1,4 @@
-# TypeScript standard
+# TypeScript profile (opt-in)
 
 Applies to every TS project. Rule IDs come from the other standards; this file is conventions.
 

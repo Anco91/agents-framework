@@ -4,7 +4,8 @@ Use when: a sub-spec's Frame is written and before the Executor starts. Role: Ad
 Rules: TEST-1..7, ROLE-2, ROLE-3, GIT-3.
 
 1. From the acceptance criteria and the Frame signatures, list the behaviours to pin:
-   P1 pure business functions, P2 schemas / filter / mappers, P3 a risky boundary only (TEST-1).
+   P1 pure business functions, P2 schemas / filter / mappers, P3 subcutaneous journeys, P4 cross-feature regression (TEST-1).
+   Use the interaction contract; assert authorization, persisted effects, invariants and failures.
    No UI tests (TEST-2).
 2. For each exported business function: nominal case, edges (empty, zero, limits, dates at month
    ends, time zones), error cases. Name tests after the rule (TEST-7).

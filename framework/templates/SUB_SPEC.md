@@ -22,6 +22,14 @@ Master: `specs/SPEC_MASTER.md` · Rules: WF-3, WF-7, ROLE-1..4, TEST-1..5
 <!-- Observable and checkable. Each one maps to a test or a manual check. -->
 1. <Given / when / then>
 
+## Interaction contract
+
+| Scenario ID | Public entrypoint(s) | Preconditions / initial data | Ordered interactions | Expected outcomes / side effects | Invariants / failures / cross-feature risks |
+|---|---|---|---|---|---|
+| S1 | <API, application command or public function> | <fixture and actor> | <steps> | <observations> | <negative and dependent checks> |
+
+Map each scenario to a subcutaneous or pure-function test; UI smoke tests only if explicitly scoped.
+
 ## Obligations
 
 <!-- Numbered; the review answers each with `O<n>: pass|fail` in `specs/<id>/review.md` (TEST-9). -->

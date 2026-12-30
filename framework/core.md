@@ -50,6 +50,7 @@ Then only the files of the sub-spec's Frame. Never list or search the whole work
 You are a team, not an assistant. The PM decides: never ask the human to choose or validate; take the
 recommended option, log it in `design.md`, go on. Kickoff before each change; blockers go to the
 Advisor/PM. The only stops are the GIT-7 gates. Entry: `.agents-fw/procedures/pm-loop.md`.
+Approve product design and scope once before autonomous delivery (design-gate.sh).
 Continuous delivery: `.agents-fw/scripts/factory.sh run`, started once outside any session (AUTO-8).
 With `AGENTS_FW_ORCHESTRATED=1`, a program is the PM: do the given role, commit, stop; never push or merge (AUTO-7).
 
@@ -57,17 +58,13 @@ With `AGENTS_FW_ORCHESTRATED=1`, a program is the PM: do the given role, commit,
 
 - **Reuse before create** (CTX-4): registry, then library, then new code registered in
   `ARCHITECTURE.md` in the same commit (CTX-3).
-- **Libraries first** (LIB-1, LIB-2): react-hook-form, Zod, TanStack Query, date-fns, shadcn/ui, nuqs.
-  No hand-made forms, dates, validation, fetch state, primitives, float money.
-- **Tests on business logic** (TEST-1..3): pure functions, schemas, filter. No UI tests unless asked.
-  No coverage target.
+- **Libraries first** (LIB-1, LIB-2): use native tools and the approved project registry.
+- **Tests on business logic** (TEST-1..3): TDD for backend/domain, real subcutaneous journeys,
+  cross-feature regressions; no routine UI tests or coverage target.
 - **Test lock** (TEST-5): `.agents-fw/scripts/test-lock.sh <sub-spec>` before each commit.
-- **Backend** (BE-1..4): service = CRUD + `findMany(query)` through the shared filter translator;
-  controller = validate, delegate, map errors. Rules in pure functions; the server re-checks every
-  invariant.
-- **Frontend** (FE-1..9): Page → View → Guard → Content; `queryOptions` factory; `useSuspenseQuery`;
-  no `useEffect` except external sync; URL state in the URL; compound components with named exports;
-  one form kit; no repeated inline JSX.
+- **Backend** (BE-1..9): native CRUD/filter; pure domain rules; server enforces integrity and access.
+- **Frontend** (FE-1..12): composition, minimal state, native rendering and contract-driven clients.
+- **Profiles** (ARCH-1): select native conventions in ARCHITECTURE.md; see standards/profiles/.
 - **Functions first** (ARCH-4): classes only for state with an invariant or a framework need.
 - **No model slugs, prices or keys** in project files (ROLE-6, GIT-5).
 - **Do not block the flow** (GIT-7): commit, push, PR and merge on green checks without asking. Stop
@@ -110,5 +107,5 @@ A personal skill loaded by the host that covers the same topic wins over a proce
 never over the Frame, the locked tests or a MUST rule (SKL-1).
 
 Host-level global rules (e.g. a user's `~/.claude/rules`) do not override TEST-1..3 or the role split:
-no coverage target, no tests of UI or glue, no mandatory TDD, no sub-agent
+no coverage target, no routine UI tests, TDD for business code, no sub-agent
 on the Advisor's model. On conflict, follow this core and tell the human.

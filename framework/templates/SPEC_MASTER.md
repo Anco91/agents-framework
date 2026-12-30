@@ -20,6 +20,6 @@ Rules: WF-2, WF-4, SES-5. This file is an index: no implementation detail.
 
 <!-- Ordered. Only the next one or two are written in detail (WF-4). -->
 <!-- status: draft | ready | in-progress | review | done -->
-| # | Sub-spec | Outcome | Status | Last handoff |
-|---|---|---|---|---|
-| 01 | `specs/01-slug.md` | <observable outcome> | draft | — |
+| # | Sub-spec | Outcome | Status | Last handoff | Depends on |
+|---|---|---|---|---|---|
+| 01 | `specs/01-slug.md` | <observable outcome> | draft | — | — |

@@ -14,6 +14,14 @@ holdout_sha:
 OpenSpec change `openspec/changes/<change-id>/`: goal in `proposal.md`, acceptance criteria in
 `specs/*/spec.md`, checklist in `tasks.md`. Rules: WF-3, WF-9, ROLE-1..4, TEST-1..5.
 
+## Interaction contract
+
+| Scenario ID | Public entrypoint(s) | Preconditions / initial data | Ordered interactions | Expected outcomes / side effects | Invariants / failures / cross-feature risks |
+|---|---|---|---|---|---|
+| S1 | <API, application command or public function> | <fixture and actor> | <steps> | <observations> | <negative and dependent checks> |
+
+Map each scenario to a subcutaneous or pure-function test; UI smoke tests only if explicitly scoped.
+
 ## Obligations
 
 <!-- Numbered; the review answers each with `O<n>: pass|fail` (TEST-9). -->

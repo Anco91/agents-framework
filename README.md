@@ -96,19 +96,28 @@ commit avec le trailer `Track: fast`. Git est le journal d'audit : `git log --gr
 
 ## Ce que le cadre impose au code
 
-- **Architecture** : monolithe modulaire style NestJS ; schéma → service (CRUD + filtre) →
-  controller ; logique métier en fonctions pures dans une lib partagée. DDD ou hexagonal seulement
-  sur besoin écrit.
-- **Backend** : un moteur de filtre unique (`listQuerySchema` → `toPrismaArgs`), services génériques,
-  le serveur revérifie tout invariant.
-- **Frontend** : Page → View → Guard → Content ; TanStack Query (`queryOptions`,
-  `useSuspenseQuery`) ; pas de `useEffect` hors synchronisation externe ; état partageable dans l'URL ;
-  kit de formulaire unique (react-hook-form + Zod) ; `PageLayout`, `DetailView`, `ListView`
-  standard ; pas de JSX inline répété.
-- **Librairies d'abord** : Zod, react-hook-form, TanStack Query, date-fns, shadcn/ui, nuqs, Prisma ;
-  Pydantic, FastAPI, SQLAlchemy en Python.
-- **Tests** : logique métier, schémas, filtre. Pas de tests d'UI sauf demande. Pas de seuil de
-  couverture.
+- **Architecture** : monolithe modulaire par défaut, conventions natives du projet, domaine pur
+  indépendant du framework. DDD ou hexagonal uniquement sur besoin démontré.
+- **Backend** : CRUD et filtres natifs, opérations transactionnelles explicites, invariants
+  et autorisations contrôlés côté serveur.
+- **Frontend** : composition, état minimal, contrats générés lorsque possible, SPA ou SSR selon le besoin.
+- **Librairies** : déléguer aux outils éprouvés de l'écosystème retenu.
+- **Tests** : TDD du domaine/backend, scénarios subcutaneous et régressions transversales ;
+  pas de tests UI systématiques ni de seuil de couverture.
+
+Les profils [Django/React, Laravel, Rust, TypeScript et générique](framework/standards/profiles/README.md)
+sont des recommandations, non des dépendances obligatoires.
+
+## Factory : démarrage après conception
+
+1. Compléter `specs/PROJECT_DESIGN.md`, `ARCHITECTURE.md` et `specs/BACKLOG.md` avec le métier.
+2. Approuver le périmètre : `bash .agents-fw/scripts/design-gate.sh approve --confirm`.
+3. Commiter les documents et le sceau `specs/DESIGN_APPROVAL`.
+4. Configurer les commandes de rôles et les contrôles du projet, lancer `factory.sh run`.
+
+Le [guide de la factory portable](docs/design/factory-portable.md) détaille les commandes,
+les modèles locaux quantifiés, les dépendances et les limites de sécurité. Le mode historique
+nécessite un opt-out explicite pendant la migration.
 
 Code de référence prêt à copier, compilé dans un projet témoin :
 [`framework/standards/reference/`](framework/standards/reference/).
