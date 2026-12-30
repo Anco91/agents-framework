@@ -114,6 +114,19 @@ role_model() {
     reviewer) printf '%s' "${AGENTS_FW_REVIEWER_MODEL:-}" ;;
   esac
 }
+budget_check() {
+  bash "$script_dir/factory-budget.sh" check "$work/journal.tsv" \
+    "${AGENTS_FW_MAX_TOTAL_SESSIONS:-0}" "${AGENTS_FW_MAX_AGENT_SECONDS:-0}" "${AGENTS_FW_MAX_COST_MICROS:-0}"
+}
+meter() { # optional trusted meter, never an agent-written verdict
+  [ -n "${AGENTS_FW_METER_CMD:-}" ] || { printf unknown; return; }
+  value=$(
+    cd "$root"
+    AGENTS_FW_METER_LOG="$1" AGENTS_FW_METER_ROLE="$2" AGENTS_FW_METER_MODEL="$3" \
+      AGENTS_FW_METER_SLICE="$4" sh -c "$AGENTS_FW_METER_CMD" </dev/null
+  ) || value=unknown
+  case "$value" in ''|*[!0-9]*) printf unknown ;; *) printf '%s' "$value" ;; esac
+}
 sessions=0
 succeeded=0
 session() { # session <id> <role> <command> <prompt>: one fresh session, whatever its result
@@ -121,6 +134,9 @@ session() { # session <id> <role> <command> <prompt>: one fresh session, whateve
   while :; do
     stopped
     [ "$sessions" -lt "$max" ] || { say "--max $max sessions reached; run again to continue"; exit 4; }
+    budget_code=0
+    budget_check || budget_code=$?
+    [ "$budget_code" -eq 0 ] || die "$budget_code" 'persistent agent budget prevents another session'
     sessions=$((sessions + 1))
     before=$(git rev-parse HEAD)
     log=$work/logs/$(date +%Y%m%d-%H%M%S)-$1-$2-$sessions.log
@@ -128,12 +144,18 @@ session() { # session <id> <role> <command> <prompt>: one fresh session, whateve
     say "$1: $2 session $sessions"
     start=$(date +%s)
     code=0
-    AGENTS_FW_ORCHESTRATED=1 AGENTS_FW_TOOL_LIMIT=${AGENTS_FW_TOOL_LIMIT:-150} \
-      AGENTS_FW_ROLE="$2" AGENTS_FW_SLICE_ID="$1" AGENTS_FW_MODEL="$(role_model "$2")" \
-      sh -c "$3" <"$state/$1.prompt" >"$log" 2>&1 || code=$?
+    model=$(role_model "$2")
+    case "$model" in *$'\t'*|*$'\n'*|*$'\r'*) die 2 'invalid model identifier' ;; esac
+    (
+      unset AGENTS_FW_METER_CMD
+      AGENTS_FW_ORCHESTRATED=1 AGENTS_FW_TOOL_LIMIT=${AGENTS_FW_TOOL_LIMIT:-150} \
+      AGENTS_FW_ROLE="$2" AGENTS_FW_SLICE_ID="$1" AGENTS_FW_MODEL="$model" \
+      sh -c "$3"
+    ) <"$state/$1.prompt" >"$log" 2>&1 || code=$?
     seconds=$(($(date +%s) - start))
     sanitize "$1"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$code" "$seconds" "$log" >>"$work/journal.tsv"
+    cost=$(meter "$log" "$2" "$model" "$1")
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$code" "$seconds" "$log" "$model" "$cost" >>"$work/journal.tsv"
     # A quick failure without a commit is the host (limit, network, wrong command), not the agent.
     if [ "$code" -eq 0 ] || [ "$seconds" -ge 60 ] || [ "$(git rev-parse HEAD)" != "$before" ]; then
       succeeded=1
@@ -600,6 +622,9 @@ run() {
   done
   case "$max" in '' | *[!0-9]*) die 2 '--max must be a number' ;; esac
   stopped
+  if [ "${AGENTS_FW_MAX_COST_MICROS:-0}" != 0 ] && [ -z "${AGENTS_FW_METER_CMD:-}" ]; then
+    die 2 'a cost budget requires AGENTS_FW_METER_CMD'
+  fi
   [ "${AGENTS_FW_ORCHESTRATED:-}" != 1 ] || die 2 'a session cannot start the factory that runs it (AUTO-7)'
   [ -n "${AGENTS_FW_TEST_CMD:-}" ] || die 2 'AGENTS_FW_TEST_CMD is required: the command that runs all tests'
   if [ -z "${AGENTS_FW_AGENT_CMD:-}" ]; then

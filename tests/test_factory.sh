@@ -264,6 +264,20 @@ delivered a
 assert_eq 1 "$(sessions executor)" 'resume repeats no finished step'
 run 0 status
 
+# Persistent session budget across invocations; cost is measured by a trusted command.
+setup budget a
+(
+  export AGENTS_FW_MAX_TOTAL_SESSIONS=2 AGENTS_FW_MAX_COST_MICROS=100
+  export AGENTS_FW_METER_CMD='printf 7'
+  run 4 run
+  run 4 run
+  assert_eq 2 "$(wc -l <"$LOG" | tr -d ' ')" 'persistent budget survives restart'
+  export AGENTS_FW_MAX_TOTAL_SESSIONS=4
+  run 0 run
+  delivered a
+  assert_eq 28 "$(awk -F '\t' '{sum+=$8} END {print sum}' "$W/journal.tsv")" 'meter costs recorded'
+)
+
 # The trunk moved while the slice was built.
 setup moved a
 run 4 run --max 3
