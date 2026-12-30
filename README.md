@@ -116,7 +116,7 @@ sont des recommandations, non des dépendances obligatoires.
 4. Configurer les commandes de rôles et les contrôles du projet, lancer `factory.sh run`.
 
 Le [guide de la factory portable](docs/design/factory-portable.md) détaille les commandes,
-les modèles locaux quantifiés, les dépendances et les limites de sécurité. Le mode historique
+les modèles locaux quantifiés, les adaptateurs CLI Codex/Claude Code/OpenCode, les dépendances et les limites de sécurité. Le mode historique
 nécessite un opt-out explicite pendant la migration.
 
 Code de référence prêt à copier, compilé dans un projet témoin :
