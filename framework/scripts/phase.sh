@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Phase state machine for one sub-spec Frame (DD11, DD12). The phase ledger is the source of truth;
 # the `phase:` front matter line is only a mirror. Exit 1: check failed; exit 2: illegal or usage.
-# usage: phase.sh status|allowed|locked|check-diff <frame>
+# usage: phase.sh status|allowed|locked|reservations|check-diff <frame>
 #        phase.sh run-tests <frame> -- <command...>
 #        phase.sh advance <frame> <framed|tests-locked|executing|review|done|blocked>
 #        phase.sh commit <frame> <message>        stage all, commit with the Spec: trailer
@@ -20,7 +20,7 @@ die() { # die <code> <message>
 }
 
 usage() {
-  die 2 'usage: phase.sh status|allowed|check-diff <frame> | run-tests|finish <frame> -- <cmd> | advance <frame> <to> | commit <frame> <msg> | block <frame> <reason>'
+  die 2 'usage: phase.sh status|allowed|reservations|check-diff <frame> | run-tests|finish <frame> -- <cmd> | advance <frame> <to> | commit <frame> <msg> | block <frame> <reason>'
 }
 
 front() { # front <key> <frame>: scalar front matter value
@@ -40,6 +40,29 @@ frame_paths() { # paths listed under ### Create and ### Modify (first table cell
     !s { next }
     /^\|/ { split($0, c, "|"); line = c[2] } !/^\|/ { line = $0 }
     { while (match(line, /`[^` ]+`/)) { print substr(line, RSTART + 1, RLENGTH - 2); line = substr(line, RSTART + RLENGTH) } }' "$1" | sort -u
+}
+
+read_paths() { # declared read paths, reuse and exemplars
+  awk '/^#/ { s = ($0 ~ /^### (Read \(allow-list\)|Reuse|Style exemplars)([ \t]|$)/); next }
+    s { line=$0; if ($0 ~ /^\|/) {split($0,c,"|"); line=c[2]}
+      while (match(line, /`[^` ]+`/)) {print substr(line,RSTART+1,RLENGTH-2); line=substr(line,RSTART+RLENGTH)} }' "$1" | sort -u
+}
+
+reservations() { # resource claims must be explicit; read/read is shareable
+  claims=$(awk '
+    /^## Parallel resources[ \t]*$/ {s=1; next}
+    /^#/ {s=0}
+    s && /^- / {
+      if ($0 !~ /^- (read|write) [A-Za-z0-9_][A-Za-z0-9_.\/-]*[ \t]*$/) {bad=1; next}
+      print ($2=="read"?"R":"W") "\tresource:" $3
+    }
+    END {if(bad) exit 2}' "$1") || return 2
+  [ -n "$claims" ] || return 2
+  paths=$(frame_paths "$1")
+  [ -n "$paths" ] || return 2
+  { printf '%s\n' "$paths"; locked_tests "$1"; } | awk '{print "W\tfile:" $0}'
+  read_paths "$1" | awk '{print "R\tfile:" $0}'
+  printf '%s\n' "$claims"
 }
 
 evidence_dir() { # review.md and published holdouts: the change folder, or specs/<id>/ for a plain sub-spec
@@ -99,6 +122,8 @@ is_allowed() { # is_allowed <path> <allowed-list>
 
 contract() { # the Frame contract the Executor may not change: paths, lock, holdouts, obligations
   frame_paths "$1"
+  read_paths "$1" | sed 's/^/read: /'
+  awk '/^## Parallel resources[ \t]*$/ {s=1; next} /^#/ {s=0} s {print "resource: " $0}' "$1"
   locked_tests "$1" | sed 's/^/locked: /'
   printf 'locked_at: %s\nholdout_sha: %s\n' "$(front locked_at "$1")" "$(front holdout_sha "$1")"
   awk '/^#/ { s = ($0 ~ /^## Obligations[ \t]*$/); next } s && /^[0-9]+\. / { print "obligation: " $0 }' "$1"
@@ -268,6 +293,7 @@ shift
 case "$command" in
   status) status "$1" ;;
   allowed) allowed "$1" ;;
+  reservations) reservations "$1" ;;
   locked) locked_tests "$1" ;;
   check-diff) check_diff "$1" ;;
   run-tests) run_tests "$@" ;;

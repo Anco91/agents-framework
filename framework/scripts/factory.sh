@@ -640,10 +640,13 @@ run() {
       die 2 'commit the approved design, backlog and approval first'
   fi
   mkdir -p "$state" "$parked" "$work/logs" "$work/clones"
-  if ! mkdir "$work/lock" 2>/dev/null; then
-    ! kill -0 "$(cat "$work/lock/pid" 2>/dev/null)" 2>/dev/null || die 2 'another factory is running'
+  mkdir "$work/parallel-lease-lock" 2>/dev/null || die 2 'parallel coordination lock exists'
+  if [ -e "$work/parallel-batch" ] || ! mkdir "$work/lock" 2>/dev/null; then
+    rmdir "$work/parallel-lease-lock"
+    die 2 'factory or unresolved parallel batch lock exists; verify recovery before retrying'
   fi
   printf '%s\n' "$$" >"$work/lock/pid"
+  rmdir "$work/parallel-lease-lock"
   trap 'rm -f "${work:?}/lock/pid"; rmdir "${work:?}/lock"' EXIT
   trap 'exit 130' INT TERM
   case "$publish" in
@@ -687,6 +690,9 @@ case "$action" in
     ;;
   retry)
     [ "$#" -eq 1 ] && valid_id "$1" && [ -f "$parked/$1" ] || die 2 'usage: factory.sh retry <parked id>'
+    mkdir "$work/parallel-lease-lock" 2>/dev/null || die 2 'parallel coordination lock exists'
+    trap 'rmdir "$work/parallel-lease-lock"' EXIT
+    [ ! -e "$work/lock" ] && [ ! -e "$work/parallel-batch" ] || die 2 'factory or parallel batch is active'
     id=$1
     rm -f "${parked:?}/${id:?}" "${work:?}/clones/${id:?}/.agents-fw/.state/human-gate"
     for f in advisor executor reviewer planner routed; do forget "$f"; done
