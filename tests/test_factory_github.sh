@@ -114,10 +114,11 @@ case "$all" in
     # Like GitHub: a job without a runner is "cancelled", its workflow is "failure".
     cancel=0
     case "$MODE" in
-      cancelled|mixed) cancel=1 ;;
+      cancelled|mixed|stop-cancel) cancel=1 ;;
       final-cancel) if git -C "$R" grep -q 'Verdict: approve' "$sha" -- specs; then cancel=1; fi ;;
     esac
     if [ "$cancel" -eq 1 ] && [ ! -e "$T/again" ]; then
+      [ "$MODE" != stop-cancel ] || : >"$T/proj/.agents-fw/STOP"
       case "$all" in *check-runs*) c=cancelled ;; *) c=failure ;; esac
     fi
     s=completed
@@ -236,6 +237,14 @@ run 6 run
 assert_eq 1 "$(sessions planner)" 'rerun permission failure did not call a model'
 assert_no_file "$T/proj-factory/parked/plan"
 
+setup cancelled a
+AGENTS_FW_CI_RERUN_CANCELLED=0 run 6 run
+! grep -q rerun-failed-jobs "$T/gh.log" || fail 'rerun was explicitly disabled'
+setup stop-cancel a
+run 0 run
+! grep -q rerun-failed-jobs "$T/gh.log" || fail 'STOP permitted a rerun'
+assert_eq '' "$(git -C "$T/remote.git" log --format=%s --grep='Merge #' main)" 'STOP prevented merge'
+
 # Completed combined review survives external CI suspension and identical trunk.
 setup final-cancel a
 run 4 run --max 3
@@ -251,6 +260,20 @@ assert_no_file "$T/proj-factory/parked/01-a"
 run 0 run
 assert_eq a "$(on_github a)" 'combined commit published after resumption'
 assert_eq 2 "$(sessions reviewer)" 'no repeat paid review on unchanged combination'
+
+# A changed trunk invalidates the previously validated publication checkpoint.
+setup final-cancel a
+run 6 run
+assert_eq 1 "$(sessions reviewer)" 'initial review completed before suspension'
+git clone -q "$T/remote.git" "$T/changed-$$" 2>/dev/null
+echo hi >"$T/changed-$$/note"
+git -C "$T/changed-$$" add note
+git -C "$T/changed-$$" -c user.name=o -c user.email=o@o commit -qm 'docs: note'
+git -C "$T/changed-$$" push -q origin main
+: >"$T/again"
+run 0 run
+assert_eq a "$(on_github a)" 'published on changed trunk'
+assert_eq 2 "$(sessions reviewer)" 'new combined review required when trunk changes'
 
 # 4, 8. Someone pushes to the trunk meanwhile; the network drops once; no second PR.
 setup moved a

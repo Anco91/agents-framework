@@ -12,6 +12,7 @@ trunk=${AGENTS_FW_TRUNK:-main}
 timeout=${AGENTS_FW_CI_TIMEOUT:-3600}
 poll=${AGENTS_FW_CI_POLL:-20}
 grace=${AGENTS_FW_CI_GRACE:-180}
+rerun_cancelled_enabled=${AGENTS_FW_CI_RERUN_CANCELLED:-1}
 pushed_dir=${AGENTS_FW_PUSHED_DIR:-.git/agents-fw-pushed}
 tab=$(printf '\t')
 
@@ -23,6 +24,7 @@ stop() { # stop <code> <message>
 url=$(git remote get-url "$remote" 2>/dev/null) || stop 2 "no git remote '$remote'"
 repo=${AGENTS_FW_GITHUB_REPO:-$(printf '%s' "$url" | sed -E 's#^([a-z]+://)?([^/@]+@)?[^/:]+[:/]([0-9]+/)?##; s#/$##; s#\.git$##')}
 case "$repo" in */*/* | /* | */ | '') stop 2 "not a GitHub repository: $url" ;; */*) ;; *) stop 2 "not a GitHub repository: $url" ;; esac
+case "$rerun_cancelled_enabled" in 0|1) ;; *) stop 2 'AGENTS_FW_CI_RERUN_CANCELLED must be 0 or 1' ;; esac
 command -v gh >/dev/null 2>&1 || stop 2 'the gh command is required (https://cli.github.com), then: gh auth login'
 
 api() { # api <args...>: answer in $answer; a refusal by GitHub stops with 1, anything else is network
@@ -63,12 +65,34 @@ pull_request() { # pull_request <branch> <title>: its number in $number
   number=$answer
 }
 
+rerun_cancelled() { # only completed runs with canceled jobs and no code failure
+  [ "$rerun_cancelled_enabled" = 1 ] && [ ! -e .agents-fw/STOP ] || return 0
+  printf '%s\n' "$workflows" | awk -F '\t' '$1 == "completed" && ($2 == "failure" || $2 == "cancelled") {print $3}' |
+    while IFS= read -r run_id; do
+      case "$run_id" in ''|*[!0-9]*) continue ;; esac
+      # Don't turn a permission or connectivity failure on this optional API into red CI.
+      run_jobs=$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?filter=latest&per_page=100" --jq '.jobs[] | "\(.status)\t\(.conclusion)"' 2>/dev/null) || continue
+      printf '%s\n' "$run_jobs" | awk -F '\t' '
+        NF != 2 || $1 != "completed" || $2 !~ /^(success|neutral|skipped|cancelled)$/ {bad=1}
+        $2 == "cancelled" {cancelled=1}
+        END {exit (bad || !cancelled)}' || continue
+      [ ! -e .agents-fw/STOP ] || break
+      if gh api -X POST "repos/$repo/actions/runs/$run_id/rerun-failed-jobs" >/dev/null 2>&1; then
+        printf 'Requested rerun of canceled jobs for workflow %s\n' "$run_id"
+      else
+        printf 'Could not request rerun of canceled jobs for workflow %s\n' "$run_id"
+      fi
+    done
+}
+
 checks() { # checks <sha>: return only when everything is green
   start=$(date +%s)
   while :; do
-    api "repos/$repo/actions/runs?head_sha=$1&per_page=100" --jq '.workflow_runs[] | "\(.status)\t\(.conclusion)\t\(.id)\t\(.name)"'
-    all=$answer
-    api "repos/$repo/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | "\(.status)\t\(.conclusion)\t\(.id)\t\(.name)"'
+    [ ! -e .agents-fw/STOP ] || stop 4 'STOP requested'
+    api --paginate "repos/$repo/actions/runs?head_sha=$1&per_page=100" --jq '.workflow_runs[] | "\(.status)\t\(.conclusion)\t\(.id)\t\(.name)"'
+    workflows=$answer
+    all=$workflows
+    api --paginate "repos/$repo/commits/$1/check-runs?per_page=100" --jq '.check_runs[] | "\(.status)\t\(.conclusion)\t\(.id)\t\(.name)"'
     jobs=$answer
     api "repos/$repo/commits/$1/status" --jq '.statuses[] | (if .state == "pending" then "pending" else "completed" end) + "\t\(.state)\t0\t\(.context)"'
     real=$(printf '%s\n%s\n' "$jobs" "$answer" | sed '/^$/d')
@@ -84,9 +108,11 @@ checks() { # checks <sha>: return only when everything is green
     sleep "$poll"
   done
   bad=$(printf '%s\n' "$all" | awk -F'\t' '$2 !~ /^(success|neutral|skipped)$/ { print $4 ": " $2 }' | sort -u)
+  [ ! -e .agents-fw/STOP ] || stop 4 'STOP requested'
   [ -n "$bad" ] || return 0
   # A workflow whose job was cancelled (no runner) says "failure": only a job tells a real failure.
   if ! printf '%s\n' "$real" | cut -f 2 | grep -qvE '^(success|neutral|skipped|cancelled|stale|null)?$'; then
+    rerun_cancelled
     stop 4 "checks without a verdict: $bad"
   fi
   printf 'CI is red:\n%s\n' "$bad"
@@ -97,6 +123,7 @@ checks() { # checks <sha>: return only when everything is green
 }
 
 deliver() { # deliver <branch> <sha> <title>
+  [ ! -e .agents-fw/STOP ] || stop 4 'STOP requested'
   push "$1" "$2"
   pull_request "$1" "$3"
   checks "$2"
@@ -119,6 +146,7 @@ case "${1:-} $#" in
       deliver "$2" "$3" "$4"
       trunk_now # what was tested must be what gets merged
       [ "$(git rev-parse FETCH_HEAD)" = "$5" ] || stop 3 'the trunk moved'
+      [ ! -e .agents-fw/STOP ] || stop 4 'STOP requested'
       api -X PUT "repos/$repo/pulls/$number/merge" -f merge_method=merge -f "sha=$3" --jq .merged
     fi
     git push -q "$remote" --delete "$2" >/dev/null 2>&1 || true # GitHub may have removed it already
