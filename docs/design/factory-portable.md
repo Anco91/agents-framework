@@ -44,14 +44,39 @@ export AGENTS_FW_PUBLISH=local
 bash .agents-fw/scripts/factory.sh run --max 40
 ```
 
-Les chemins et variables ci-dessus sont des exemples à configurer, pas des exécutables livrés.
-Chaque wrapper reçoit AGENTS_FW_ROLE, AGENTS_FW_SLICE_ID et AGENTS_FW_MODEL ; il peut appeler
-un CLI indépendant, un agent connecté à une API, Ollama ou LM Studio via un client compatible,
-ou un agent local sur GPU/CPU. Un serveur d'inférence seul ne constitue pas un agent.
-Le modèle quantifié doit être capable de suivre des consignes, utiliser les outils et produire
-des changements testables. Pas de garantie d'équivalence de qualité entre quantifications.
-Tester un modèle sur les mêmes scénarios avant de lui déléguer un rôle ; escalader après
-les tentatives prévues. Aucun trafic réseau ni SDK LLM ajouté par cette version du harness.
+Les commandes personnalisées restent disponibles. Trois adaptateurs CLI sont également livrés
+dans `framework/scripts/agent-run.sh` (installé dans `.agents-fw/scripts/`) :
+
+```sh
+export AGENTS_FW_ADVISOR_CMD='bash .agents-fw/scripts/agent-run.sh claude'
+export AGENTS_FW_EXECUTOR_CMD='bash .agents-fw/scripts/agent-run.sh opencode'
+export AGENTS_FW_REVIEWER_CMD='bash .agents-fw/scripts/agent-run.sh opencode'
+export AGENTS_FW_ESCALATION_CMD='bash .agents-fw/scripts/agent-run.sh codex'
+```
+
+Associer chaque rôle à son identifiant de modèle explicite (pas de fallback automatique).
+Chaque wrapper reçoit AGENTS_FW_ROLE, AGENTS_FW_SLICE_ID et AGENTS_FW_MODEL ; il travaille
+dans le clone courant et propage le statut du CLI. Les CLI et credentials sont installés
+et configurés par l'opérateur. Aucun trafic d'inférence ni SDK LLM dans le harness.
+
+OpenCode permet de choisir des modèles distants (GLM, Kimi, etc. selon les providers configurés)
+ou locaux quantifiés via Ollama, LM Studio, vLLM ou un endpoint compatible OpenAI.
+Choisir l'identifiant exact dans la liste du client, par exemple via `opencode models`.
+Un serveur d'inférence seul ne constitue pas un agent. Le modèle doit suivre les consignes,
+utiliser les outils et produire des changements testables : tester avant de déléguer un rôle.
+
+Permissions : Codex utilise workspace-write avec refus des demandes d'élévation ;
+Claude Code utilise dontAsk (configurer les opérations autorisées dans la configuration
+de confiance, y compris les commits et les tests) ; OpenCode utilise une instance standalone
+et sa politique de permissions native. Aucun mode bypass/YOLO n'est activé par le wrapper.
+OpenCode reçoit le prompt en argument : ne jamais y placer de secret.
+Tous les rôles doivent pouvoir commiter leurs seuls fichiers autorisés.
+L'isolation et l'autorisation de chaque CLI restent à la charge de l'opérateur.
+
+Références : [Codex](https://developers.openai.com/codex/cli/reference/),
+[Claude Code](https://code.claude.com/docs/en/cli-reference),
+[OpenCode CLI](https://opencode.ai/docs/cli/commands),
+[modèles locaux OpenCode](https://opencode.ai/fr/docs/models/).
 
 ## Ordonnancement et preuves
 
@@ -72,5 +97,5 @@ les wrappers dans un conteneur ou une VM à privilèges minimaux, avec accès r�
 limités, et garder les identifiants de publication hors de l'environnement des agents.
 Le sceau ne remplace pas l'isolation. Les portes GIT-7 existantes restent valides ; une action
 imprévue et dangereuse doit être parquée, pas approuvée par un autre LLM. Cette version ne
-fournit pas de sandbox, de mesure de coût par modèle, de connecteurs fournisseurs prêts à l'emploi,
+fournit pas de sandbox, de mesure de coût par modèle, de clients API propriétaires,
 ni de déploiement autonome en production.
