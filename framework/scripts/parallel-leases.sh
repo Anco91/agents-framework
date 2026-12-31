@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Coordinator-owned lease state machine. Never signals a worker or dispatches commands.
 # usage: parallel-leases.sh <absolute-work-dir> reserve <available-slots> <plan> |
-#   dispatch <id> | start <id> <pid> | finish <id> <exit> | cancel <id> | status | close
+#   dispatch <id> | start <id> <pid> | finish <id> <exit> | cancel <id> | status | close | recover-reserved
 set -eu
 die() { printf 'parallel-leases: %s\n' "$*" >&2; exit 2; }
 [ "$#" -ge 2 ] || die 'work directory and action required'
@@ -22,6 +22,10 @@ write_state() {
   printf '%s\t%s\n' "$2" "$3" >"$batch/$1.tmp"
   mv "$batch/$1.tmp" "$batch/$1.state"
 }
+archive_batch() {
+  mkdir -p "$work/parallel-history"
+  mv "$batch" "$work/parallel-history/$(date -u +%Y%m%dT%H%M%SZ)-$$"
+}
 case "$action" in
   reserve)
     [ "$#" -eq 2 ] || die 'reserve <available-slots> <plan>'
@@ -31,6 +35,11 @@ case "$action" in
       [ -n "${AGENTS_FW_COORDINATOR_PID:-}" ] &&
         [ "$(cat "$work/lock/pid" 2>/dev/null)" = "$AGENTS_FW_COORDINATOR_PID" ] ||
         die 'sequential factory lock exists'
+    fi
+    if [ -e "$work/supervisor-lock" ]; then
+      [ -f "$work/lock/pid" ] && [ -n "${AGENTS_FW_SUPERVISOR_PID:-}" ] &&
+        [ "$(cat "$work/supervisor-lock/pid" 2>/dev/null)" = "$AGENTS_FW_SUPERVISOR_PID" ] ||
+        die 'supervisor lock exists'
     fi
     [ ! -e "$batch" ] && [ ! -L "$batch" ] || die 'unresolved batch exists'
     ids=$(awk '
@@ -89,8 +98,40 @@ case "$action" in
       valid_id "$id"
       case "$(state "$id")" in finished|canceled) ;; *) die "unresolved lease: $id ($frame)" ;; esac
     done <"$batch/manifest"
-    mkdir -p "$work/parallel-history"
-    mv "$batch" "$work/parallel-history/$(date -u +%Y%m%dT%H%M%SZ)-$$"
+    archive_batch
+    ;;
+  recover-reserved)
+    [ "$#" -eq 0 ] || die 'recover-reserved takes no arguments'
+    [ ! -e "$work/lock" ] && [ ! -e "$work/supervisor-lock" ] || die 'an owner lock exists'
+    [ -d "$batch" ] && [ ! -L "$batch" ] && [ -f "$batch/manifest" ] && [ ! -L "$batch/manifest" ] ||
+      die 'no complete active manifest'
+    awk -F '\t' 'NF!=2 || $1 !~ /^[A-Za-z0-9_-]+$/ || seen[$1]++ ||
+      $2 !~ /^(specs|openspec)\/[A-Za-z0-9_.\/-]+\.md$/ || $2 ~ /(^|\/)\.\.(\/|$)/ {bad=1}
+      END {exit (bad || NR==0)}' "$batch/manifest" || die 'invalid manifest'
+    expected=0
+    while IFS="$(printf '\t')" read -r id frame; do
+      valid_id "$id"
+      [ -f "$batch/$id.frame" ] && [ ! -L "$batch/$id.frame" ] &&
+        [ "$(cat "$batch/$id.frame")" = "$frame" ] || die 'incomplete reservation'
+      current=$(state "$id")
+      case "$current" in reserved|canceled) ;; *) die "ambiguous lease: $id" ;; esac
+      [ "$(cat "$batch/$id.state")" = "$(printf '%s\t-' "$current")" ] || die 'invalid reservation state'
+      expected=$((expected+1))
+    done <"$batch/manifest"
+    actual=0
+    for entry in "$batch"/*.state; do
+      [ -f "$entry" ] && [ ! -L "$entry" ] || die 'invalid lease state'
+      actual=$((actual+1))
+    done
+    [ "$actual" -eq "$expected" ] || die 'unexpected lease state'
+    for entry in "$batch"/*.journal; do
+      [ ! -e "$entry" ] && [ ! -L "$entry" ] || die 'unexpected worker journal'
+    done
+    # All entries verified before changing any; crash during cancellation remains recoverable.
+    while IFS="$(printf '\t')" read -r id frame; do
+      write_state "$id" canceled -
+    done <"$batch/manifest"
+    archive_batch
     ;;
   *) die 'unknown action' ;;
 esac

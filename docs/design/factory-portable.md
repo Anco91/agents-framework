@@ -209,6 +209,27 @@ supprimer les réservations pour relancer des workers potentiellement actifs.
 Les ressources déclarées ne constituent pas une sandbox : isoler répertoires,
 credentials, services de test et ports via les adaptateurs d'exécution.
 
+## Supervision autonome bornée
+
+```sh
+export AGENTS_FW_SUPERVISOR_RETRIES=3
+export AGENTS_FW_SUPERVISOR_RETRY_WAIT=60
+bash .agents-fw/scripts/factory-supervisor.sh run --max 40 --jobs 2
+bash .agents-fw/scripts/factory-supervisor.sh status
+```
+
+Le superviseur relance uniquement les sorties hôte (5) et CI suspendue (6).
+Le budget de sessions est commun aux invocations du cycle ; les plafonds
+persistants restent applicables. STOP, budget épuisé, tranche parquée ou
+configuration invalide terminent le cycle. Le journal `supervisor.tsv` se
+trouve dans le répertoire de travail externe.
+
+Une réservation complète jamais dispatchée peut être annulée et archivée.
+Un lock abandonné, un lot ambigu, ou une intention `*.session-active` encore
+présente exige une vérification extérieure avant toute reprise. Le mécanisme
+ne tue aucun processus et ne réinitialise pas les budgets. Un crash machine
+avec perte des écritures disque n'est pas couvert par ces marqueurs.
+
 ## Sécurité et limites
 
 Un clone Git ne protège ni l'hôte ni les fichiers hors clone d'une commande agent. Exécuter

@@ -52,6 +52,13 @@ row_id() { case "$1" in */frame.md) basename "$(dirname "$1")" ;; *) basename "$
 valid_id() { case "$1" in '' | *[!A-Za-z0-9_-]*) return 1 ;; esac; }
 outcome() { awk -F'|' -v p="$1" '{ q = $3; gsub(/[` \t]/, "", q) } q == p { t = $4; gsub(/^[ \t]+|[ \t]+$/, "", t); print t; exit }' specs/SPEC_MASTER.md; }
 todo() { grep -c '^- \[ \] ' "$1/specs/BACKLOG.md" 2>/dev/null || true; }
+uncertain_session() {
+  local marker
+  for marker in "$state"/*.session-active; do
+    [ ! -e "$marker" ] && [ ! -L "$marker" ] || return 0
+  done
+  return 1
+}
 count() { cat "$state/$1" 2>/dev/null || printf 0; }
 phase() { bash "$script_dir/phase.sh" "$@"; }
 frame_status() { if [ -f "$1" ]; then phase status "$1"; else echo draft; fi; }
@@ -151,6 +158,10 @@ session() { # session <id> <role> <command> <prompt>: one fresh session, whateve
     code=0
     model=$(role_model "$2")
     case "$model" in *$'\t'*|*$'\n'*|*$'\r'*) die 2 'invalid model identifier' ;; esac
+    [ ! -e "$state/$1.session-active" ] || die 2 'unresolved agent session'
+    printf '%s\t%s\t%s\n' "$before" "$2" "$log" >"$state/$1.session-active.tmp" ||
+      die 2 'cannot record session intent'
+    mv "$state/$1.session-active.tmp" "$state/$1.session-active" || die 2 'cannot persist session intent'
     (
       unset AGENTS_FW_METER_CMD
       AGENTS_FW_ORCHESTRATED=1 AGENTS_FW_TOOL_LIMIT=${AGENTS_FW_TOOL_LIMIT:-150} \
@@ -160,7 +171,9 @@ session() { # session <id> <role> <command> <prompt>: one fresh session, whateve
     seconds=$(($(date +%s) - start))
     sanitize "$1"
     cost=$(meter "$log" "$2" "$model" "$1")
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$code" "$seconds" "$log" "$model" "$cost" >>"$journal"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$code" "$seconds" "$log" "$model" "$cost" >>"$journal" ||
+      die 5 'session journal write failed; session state uncertain'
+    rm -f "$state/$1.session-active" || die 5 'cannot clear session intent'
     [ "$parallel_worker" -ne 1 ] || return 0
     # A quick failure without a commit is the host (limit, network, wrong command), not the agent.
     if [ "$code" -eq 0 ] || [ "$seconds" -ge 60 ] || [ "$(git rev-parse HEAD)" != "$before" ]; then
@@ -746,6 +759,7 @@ parallel_wave() { # prepares serially, launches one executor session per leased 
     pid=$(cut -f 2 "$lease_file")
     worker_code=0
     wait "$pid" || worker_code=$?
+    [ ! -e "$state/$id.session-active" ] || die 2 'unresolved parallel agent session'
     lease finish "$id" "$worker_code"
     sessions=$((sessions+1))
     worker_journal=$work/parallel-batch/$id.journal
@@ -800,7 +814,12 @@ run() {
   fi
   mkdir -p "$state" "$parked" "$work/logs" "$work/clones"
   mkdir "$work/parallel-lease-lock" 2>/dev/null || die 2 'parallel coordination lock exists'
-  if [ -e "$work/parallel-batch" ] || ! mkdir "$work/lock" 2>/dev/null; then
+  if [ -e "$work/supervisor-lock" ] &&
+      { [ -z "${AGENTS_FW_SUPERVISOR_PID:-}" ] || [ "$(cat "$work/supervisor-lock/pid" 2>/dev/null)" != "$AGENTS_FW_SUPERVISOR_PID" ]; }; then
+    rmdir "$work/parallel-lease-lock"
+    die 2 'supervisor lock exists'
+  fi
+  if uncertain_session || [ -e "$work/parallel-batch" ] || ! mkdir "$work/lock" 2>/dev/null; then
     rmdir "$work/parallel-lease-lock"
     die 2 'factory or unresolved parallel batch lock exists; verify recovery before retrying'
   fi
@@ -854,7 +873,8 @@ case "$action" in
     [ "$#" -eq 1 ] && valid_id "$1" && [ -f "$parked/$1" ] || die 2 'usage: factory.sh retry <parked id>'
     mkdir "$work/parallel-lease-lock" 2>/dev/null || die 2 'parallel coordination lock exists'
     trap 'rmdir "$work/parallel-lease-lock"' EXIT
-    [ ! -e "$work/lock" ] && [ ! -e "$work/parallel-batch" ] || die 2 'factory or parallel batch is active'
+    [ ! -e "$work/supervisor-lock" ] && [ ! -e "$work/lock" ] && [ ! -e "$work/parallel-batch" ] || die 2 'factory, supervisor or parallel batch is active'
+    if uncertain_session; then die 2 'unresolved agent session'; fi
     id=$1
     rm -f "${parked:?}/${id:?}" "${work:?}/clones/${id:?}/.agents-fw/.state/human-gate"
     for f in advisor executor reviewer planner routed; do forget "$f"; done
