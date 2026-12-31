@@ -13,9 +13,9 @@ selected=''
 count=0
 # A conflict between path ancestors is conservatively rejected, not only exact matches.
 compatible() {
-  printf '%s\n' "$1" | awk -F '\t' -v used="$2" '
+  printf '%s\n' "$1" | CLAIMS_IN_USE="$2" awk -F '\t' '
     function overlap(a,b) {a=tolower(a); b=tolower(b); sub(/\/$/,"",a); sub(/\/$/,"",b); return a==b || index(a,b "/")==1 || index(b,a "/")==1}
-    BEGIN {n=split(used,lines,"\n")}
+    BEGIN {n=split(ENVIRON["CLAIMS_IN_USE"],lines,"\n")}
     NF==2 {
       if ($1 !~ /^(R|W)$/ || $2 !~ /^(file|resource):[A-Za-z0-9_.][A-Za-z0-9_.\/-]*$/ ||
           $2 ~ /(^|[:\/])\.\.?($|\/)/ || $2 ~ /\/\//) {bad=1; next}
