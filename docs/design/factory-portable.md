@@ -164,6 +164,31 @@ interrompre une requête en cours, ni reconstituer des sessions perdues par un c
 Prévoir aussi les limites de crédit du fournisseur. Les anciens journaux sans mesure restent
 lisibles ; ne pas effacer l'historique pour contourner un plafond.
 
+## Exécution parallèle optionnelle
+
+```sh
+bash .agents-fw/scripts/factory.sh run --jobs 2
+```
+
+La valeur par défaut reste 1. L'Advisor prépare les tests et déclare explicitement
+les ressources de chaque tranche dans le Frame (`## Parallel resources`).
+Le coordinateur choisit, dans l'ordre du graphe, les tranches indépendantes sur
+le même commit de départ, sans chevauchement lecture/écriture des fichiers ou
+des ressources déclarées. Une ressource manquante exclut la tranche du lot.
+
+Les Executors seuls peuvent s'exécuter simultanément (maximum 8). Les slots
+sont réservés avant lancement, le journal est consolidé dans l'ordre du plan,
+et les Reviews et fusions demeurent séquentielles. Si le tronc a avancé, tous
+les tests et holdouts sont rejoués sur la combinaison et un nouveau verdict
+lié au SHA de cette combinaison est exigé. Un budget temporel ou monétaire,
+ou le compteur externe, impose le mode séquentiel.
+
+Une interruption ambiguë conserve le dossier `parallel-batch` et bloque la
+reprise. Vérifier l'état avec `parallel-leases.sh <work-dir> status` ; ne jamais
+supprimer les réservations pour relancer des workers potentiellement actifs.
+Les ressources déclarées ne constituent pas une sandbox : isoler répertoires,
+credentials, services de test et ports via les adaptateurs d'exécution.
+
 ## Sécurité et limites
 
 Un clone Git ne protège ni l'hôte ni les fichiers hors clone d'une commande agent. Exécuter
