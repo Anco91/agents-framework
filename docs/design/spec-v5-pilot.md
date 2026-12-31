@@ -69,3 +69,21 @@ build frontend ; smoke UI seulement pour parcours à risque. Holdouts indépenda
 
 Comparer les modèles sur taux de livraison correcte, régressions, tentatives, coût mesuré
 et durée. Aucune conclusion de qualité avant exécution sur un environnement réel.
+
+## P0 — Fixture reproductible et évaluateur indépendant
+
+- Un script prépare un nouveau dépôt Git isolé, sans remote, à partir de la conception
+  et du DAG préétablis. Aucun fournisseur, Docker, installation de dépendances ou appel
+  réseau n'est déclenché par cette préparation. Le sceau exige `--approve` explicite.
+- Le DAG fixe six tranches (auth, dossiers, demandes, soumissions, React, contrats) :
+  le backlog est déjà planifié pour que les comparaisons des modèles partent du même
+  travail. Le rôle Planner sera évalué séparément, sans confondre les variables.
+- Un bootstrap Django minimal rend possible la phase rouge avant P1. PostgreSQL est
+  obligatoire ; aucune bascule silencieuse vers SQLite. Les versions résolues et
+  l'environnement d'exécution sont à figer par l'opérateur avant les essais comparatifs.
+- Le contrat API, les contraintes métier, les parcours et les règles de régression sont
+  scellés dans PROJECT_DESIGN. L'évaluateur pytest, hors clone agent, vérifie le contrat
+  final sur PostgreSQL, indépendamment des tests écrits par l'Advisor.
+- Test de préparation hors réseau : état Git initial, fichier scellé uniquement sur
+  demande, DAG valide, refus d'écraser une cible. Sans PostgreSQL ni fournisseur
+  configuré, la préparation ne constitue pas un résultat empirique de livraison.
