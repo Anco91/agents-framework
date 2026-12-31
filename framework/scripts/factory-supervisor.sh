@@ -110,7 +110,7 @@ while :; do
     die 2 'session journal changed; no relaunch'
   [ "$((after-initial))" -le "$max" ] || die 2 'factory exceeded supervised session budget'
   record exit "$code" "$((after-initial))"
-  case "$code" in 0|2|3|4|5|6) release=1 ;; esac
+  case "$code" in 0|2|3|4|5|6|7) release=1 ;; esac
   if uncertain_session; then die 2 'unresolved agent session; no relaunch'; fi
   case "$code" in 5|6) ;; *) exit "$code" ;; esac
   stopped
