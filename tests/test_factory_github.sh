@@ -117,6 +117,10 @@ case "$all" in
       cancelled|mixed|stop-cancel) cancel=1 ;;
       final-cancel) if git -C "$R" grep -q 'Verdict: approve' "$sha" -- specs; then cancel=1; fi ;;
     esac
+    if [ -e "$T/supervisor-recovers" ] &&
+      grep -q "$(printf '\texit\t6\t')" "$T/proj-factory/supervisor.tsv" 2>/dev/null; then
+      : >"$T/again"
+    fi
     if [ "$cancel" -eq 1 ] && [ ! -e "$T/again" ]; then
       [ "$MODE" != stop-cancel ] || : >"$T/proj/.agents-fw/STOP"
       case "$all" in *check-runs*) c=cancelled ;; *) c=failure ;; esac
@@ -136,7 +140,7 @@ chmod +x "$T/bin/gh"
 setup() { # setup <mode> <backlog item...>
   MODE=$1
   shift
-  rm -rf "$T/proj" "$T/proj-factory" "$T/remote.git" "$T/gh" "$T"/polled-* "$T/fixed" "$T/again" "$T/rerun-recovers" "$T/rerun-denied" "$T/gh.log" "$T/sessions"
+  rm -rf "$T/proj" "$T/proj-factory" "$T/remote.git" "$T/gh" "$T"/polled-* "$T/fixed" "$T/again" "$T/rerun-recovers" "$T/supervisor-recovers" "$T/rerun-denied" "$T/gh.log" "$T/sessions"
   mkdir -p "$T/gh" "$T/proj/tests" "$T/proj/specs" "$T/proj/.agents-fw" "$T/proj/.github/workflows"
   P="$T/proj"
   cp -R "$FW/scripts" "$FW/templates" "$P/.agents-fw/"
@@ -167,7 +171,12 @@ run() { # run <expected exit> [args...]
     export AGENTS_FW_LEGACY_UNAPPROVED=1
     export AGENTS_FW_CI_POLL=0 AGENTS_FW_CI_GRACE=1 AGENTS_FW_CI_RETRY_WAIT=0
     export AGENTS_FW_CI_RETRIES=${AGENTS_FW_CI_RETRIES:-0}
-    bash .agents-fw/scripts/factory.sh "$@"
+    if [ "${1:-}" = supervise ]; then
+      shift
+      bash .agents-fw/scripts/factory-supervisor.sh run "$@"
+    else
+      bash .agents-fw/scripts/factory.sh "$@"
+    fi
   ) >"$T/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || fail "$MODE: expected exit $want, got $got: $(tail -n 30 "$T/out")"
 }
@@ -228,6 +237,12 @@ AGENTS_FW_CI_RETRIES=1 run 0 run
 assert_eq a "$(on_github a)" 'automatic retry recovered'
 assert_eq 1 "$(sessions planner)" 'rerun used no additional model session'
 assert_eq 1 "$(grep -c rerun-failed-jobs "$T/gh.log")" 'only one rerun'
+setup cancelled a
+: >"$T/supervisor-recovers"
+AGENTS_FW_SUPERVISOR_RETRIES=1 AGENTS_FW_SUPERVISOR_RETRY_WAIT=0 run 0 supervise
+assert_eq a "$(on_github a)" 'supervisor resumes suspended CI'
+assert_eq 1 "$(sessions planner)" 'supervisor never repeats the plan'
+assert_no_file "$T/proj-factory/supervisor-lock"
 setup mixed a
 run 6 run
 ! grep -q rerun-failed-jobs "$T/gh.log" || fail 'workflow with a real failure was rerun'

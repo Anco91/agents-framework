@@ -108,6 +108,7 @@ case "$role" in
       exit 0
     fi
     save "feat: $name"
+    if [ "$MODE" = broken-git ]; then mv .git .git-interrupted; exit 0; fi
     if [ "$MODE" = hook ]; then rm -f "$LOG.pwned"; fi
     bash $S/phase.sh finish "$frame" -- sh run-tests.sh
     if [ "$MODE" = hook ]; then git config core.fsmonitor "$LOG.mon"; rm -f "$LOG.pwned"; fi
@@ -342,6 +343,23 @@ assert_eq 0 "$(wc -l <"$LOG" | tr -d ' ')" 'no session during unresolved lease'
 rmdir "$W/parallel-batch"
 run 0 run
 delivered a
+
+# The supervisor owns the factory during its whole retry cycle.
+setup supervisor-lock a
+mkdir -p "$W/supervisor-lock"
+printf '999999999\n' >"$W/supervisor-lock/pid"
+run 2 run
+assert_eq 0 "$(wc -l <"$LOG" | tr -d ' ')" 'no session during supervisor ownership'
+rm -rf "$W/supervisor-lock"
+run 0 run
+delivered a
+
+# An agent may return without a trustworthy journal row; it must never be relaunched.
+setup broken-git a
+run 5 run
+assert_file "$W/state/01-a.session-active"
+run 2 run
+assert_eq 1 "$(sessions executor)" 'no replay of an uncertain agent session'
 
 # Two independent executors genuinely overlap; the dependent row waits for integration.
 setup parallel
