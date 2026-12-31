@@ -15,8 +15,8 @@ Rules: AUTO-1..6, ROLE-9, ROLE-11, GIT-7, SES-1, SES-2.
 7. Blocker → route it (AUTO-5). Never ask the human to choose (AUTO-1).
 8. SES-1/SES-2 trigger → handoff (`handoff.md`), end with the resume block; `relay.sh` or a fresh
    session continues at step 1.
-9. Stop only when: every row is `done`; or the remaining work waits on a GIT-7 gate. Then report in
-   five lines: delivered, decisions taken, gates waiting, risks, next step.
+9. Stop when every row is `done`, or no compliant work remains within budget. Park unresolved GIT-7
+   policy blockers; do not wait for human approval. Report delivered, decisions, blocked rows, risks, next step.
 
 Never: write production code or locked tests as PM; spawn a built-in agent that inherits the strong
 model; stop to ask which option is preferred.
