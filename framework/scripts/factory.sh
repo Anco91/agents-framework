@@ -662,6 +662,12 @@ parallel_capacity() {
   [ "$remaining" -le "$jobs" ] || remaining=$jobs
   printf '%s\n' "$remaining"
 }
+parallel_execute_worker() { # dynamically scoped counters; never modify the coordinator's session count
+  local parallel_worker=1 sessions=0 max=1 journal=$work/parallel-batch/$id.journal
+  trap - EXIT INT TERM
+  open_clone "$id"
+  execute
+}
 parallel_wave() { # prepares serially, launches one executor session per leased clone, then collects
   wave_launched=0
   [ "$jobs" -gt 1 ] || return 0
@@ -701,11 +707,7 @@ parallel_wave() { # prepares serially, launches one executor session per leased 
     if [ -e "$root/.agents-fw/STOP" ]; then lease cancel "$id"; continue; fi
     lease dispatch "$id"
     (
-      trap - EXIT INT TERM
-      parallel_worker=1; sessions=0; max=1
-      journal=$work/parallel-batch/$id.journal
-      open_clone "$id"
-      execute
+      parallel_execute_worker
     ) >"$work/logs/parallel-$id.log" 2>&1 &
     pid=$!
     lease start "$id" "$pid"

@@ -62,6 +62,25 @@ prep c src/c src/shared/file checkout
 prep d src/d ARCHITECTURE.md independent
 prep e src/e ARCHITECTURE.md catalog
 prep f src/f ARCHITECTURE.md '<declare>'
+# BSD awk rejects literal newlines in -v assignments. Simulate that constraint
+# on every OS so the multi-claim case is also a regression test on Linux.
+export REAL_AWK
+REAL_AWK=$(command -v awk)
+mkdir "$TEST_ROOT/bin"
+cat >"$TEST_ROOT/bin/awk" <<'AWK'
+#!/usr/bin/env bash
+assignment=0
+for arg in "$@"; do
+  if [ "$assignment" -eq 1 ]; then
+    case "$arg" in *$'\n'*) echo 'newline in awk assignment' >&2; exit 2 ;; esac
+  fi
+  assignment=0
+  [ "$arg" != -v ] || assignment=1
+done
+exec "$REAL_AWK" "$@"
+AWK
+chmod +x "$TEST_ROOT/bin/awk"
+export PATH="$TEST_ROOT/bin:$PATH"
 S="$ROOT/framework/scripts/parallel-plan.sh"
 assert_eq "$(printf 'specs/a.md\nspecs/d.md')" "$(bash "$S" specs/SPEC_MASTER.md "$work" 4)"
 assert_eq specs/a.md "$(bash "$S" specs/SPEC_MASTER.md "$work" 1)"
