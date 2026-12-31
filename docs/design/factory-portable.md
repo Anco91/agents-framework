@@ -118,6 +118,29 @@ de préférence rootless. Le wrapper isole les sessions agent, pas les commandes
 qui restent exécutées par la factory : elles doivent aussi être des commandes de confiance
 et être isolées si elles exécutent du code non fiable. Le runtime réel reste à éprouver.
 
+## Comparer les modèles sur des preuves
+
+Sur un fixture Git dédié et commité (cahier des charges approuvé, framework installé),
+configurer les autres rôles comme d'habitude. Garder la commande d'évaluation de référence
+hors du fixture, puis exécuter :
+
+```sh
+export AGENTS_FW_BENCH_ASSERT_CMD='/absolute/path/to/independent-acceptance-check'
+export AGENTS_FW_BENCH_TRIALS=3
+export AGENTS_FW_BENCH_MAX_SESSIONS=40
+bash .agents-fw/scripts/benchmark.sh run executor /tmp/new-benchmark-dir "$MODEL_A" "$MODEL_B"
+bash .agents-fw/scripts/benchmark.sh rank /tmp/new-benchmark-dir/results.tsv
+```
+
+Le dossier de sortie doit être neuf et extérieur au fixture. Chaque essai repart du même
+commit, force la publication locale et conserve les journaux. Le classement priorise le
+taux de réussite (factory + évaluateur), puis le temps moyen et l'identifiant du modèle.
+Le résultat sert à configurer les rôles ; il ne modifie pas les paramètres de production.
+Ne pas comparer directement des runs dont le fixture, le rôle ou les autres paramètres
+diffèrent. Utiliser l'isolation des sessions pour protéger l'évaluateur externe. Le
+coût fournisseur et les tokens ne sont pas estimés à partir des durées ; les appels des
+CLI configurés peuvent être payants.
+
 ## Sécurité et limites
 
 Un clone Git ne protège ni l'hôte ni les fichiers hors clone d'une commande agent. Exécuter
