@@ -211,12 +211,12 @@ assert_eq 2 "$(sessions planner)" 'nothing left: no session'
 
 # An opt-in strong Advisor contract rejects the unfilled template before execution.
 setup plan-missing a
-(export AGENTS_FW_REQUIRE_EXECUTION_PLAN=1; run 3 run)
+AGENTS_FW_REQUIRE_EXECUTION_PLAN=1 run 3 run
 not_delivered a
 assert_eq 0 "$(sessions executor)" 'no Executor before a complete plan'
 assert_file_contains "$W/parked/01-a" 'Implementation plan'
 setup plan-valid a
-(export AGENTS_FW_REQUIRE_EXECUTION_PLAN=1; run 0 run)
+AGENTS_FW_REQUIRE_EXECUTION_PLAN=1 run 0 run
 delivered a
 assert_file_contains "$LOG.executor" 'Advisor-provided ordered implementation plan'
 
