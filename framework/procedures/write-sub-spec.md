@@ -22,7 +22,11 @@ Rules: WF-3, ROLE-1, ARCH-6, CTX-3, CTX-4, LIB-1..3.
    - **Forbidden**: everything else, locked tests, and the traps you foresee
      ("no new date helper, use date-fns", "no useEffect", "no logic in the controller").
    - Cite the standard section the Executor must read (CTX-5), e.g. `frontend.md > Form kit`.
-6. Size check: ≤ 150 lines, ≤ ~8 production files. Bigger → split into two rows.
+6. Fill the **Implementation plan** table: consecutive numbered steps, exact paths, implementation
+   details (signatures, control flow, invariants, reuse, conventions), rationale and verification.
+   Every production path must have a step; run `phase.sh plan-check <frame>` (structure only).
+   The plan and Frame are immutable during execution. Leave no architectural choice to the Executor.
+   Size check: ≤ 150 lines, ≤ ~8 production files. Bigger → split into two rows.
 7. Write the tests (`write-tests.md`), then set status `ready`, commit. The PM
    validates it at the kickoff (WF-7); do not ask the human (AUTO-1).
 

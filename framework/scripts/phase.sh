@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Phase state machine for one sub-spec Frame (DD11, DD12). The phase ledger is the source of truth;
 # the `phase:` front matter line is only a mirror. Exit 1: check failed; exit 2: illegal or usage.
-# usage: phase.sh status|allowed|locked|reservations|check-diff <frame>
+# usage: phase.sh status|allowed|locked|reservations|plan-check|check-diff <frame>
 #        phase.sh run-tests <frame> -- <command...>
 #        phase.sh advance <frame> <framed|tests-locked|executing|review|done|blocked>
 #        phase.sh commit <frame> <message>        stage all, commit with the Spec: trailer
@@ -20,7 +20,7 @@ die() { # die <code> <message>
 }
 
 usage() {
-  die 2 'usage: phase.sh status|allowed|reservations|check-diff <frame> | run-tests|finish <frame> -- <cmd> | advance <frame> <to> | commit <frame> <msg> | block <frame> <reason>'
+  die 2 'usage: phase.sh status|allowed|reservations|plan-check|check-diff <frame> | run-tests|finish <frame> -- <cmd> | advance <frame> <to> | commit <frame> <msg> | block <frame> <reason>'
 }
 
 front() { # front <key> <frame>: scalar front matter value
@@ -120,7 +120,30 @@ is_allowed() { # is_allowed <path> <allowed-list>
   done | grep -q yes
 }
 
+plan_check() { # Structural check only: the Advisor/Reviewer own semantic quality.
+  awk '
+    /^## Implementation plan[ \t]*$/ {sections++; s=1; next}
+    /^## / {s=0}
+    s && /^\|/ {
+      if ($0 == "| Step | Paths | How | Why | Verify |" ||
+          $0 == "|---|---|---|---|---|") next
+      if (split($0, c, "|") != 7 || c[1] != "" || c[7] != "") {bad=1; next}
+      for (i=2; i<=6; i++) {
+        gsub(/^[ \t]+|[ \t]+$/, "", c[i])
+        if (c[i] == "" || c[i] ~ /^<.*>$/) bad=1
+      }
+      n++
+      if (c[2] !~ /^[1-9][0-9]*$/ || c[2]+0 != n) bad=1
+    }
+    END {if (sections != 1 || n < 1 || n > 30 || bad) exit 1}' "$1" ||
+    die 1 'Implementation plan requires one table with 1–30 consecutive complete steps (Paths, How, Why, Verify)'
+}
+
 contract() { # the Frame contract the Executor may not change: paths, lock, holdouts, obligations
+  # Keep the actual design/signatures/instructions, not just the listed paths.
+  # Mutable test requests, proposed tests, handoffs and phase metadata are separate.
+  awk '/^## / {s=($0 ~ /^## (Goal|Acceptance criteria|Interaction contract|Implementation plan|Frame|Out of scope)[ \t]*$/)}
+    s {print "instruction: " $0}' "$1"
   frame_paths "$1"
   read_paths "$1" | sed 's/^/read: /'
   awk '/^## Parallel resources[ \t]*$/ {s=1; next} /^#/ {s=0} s {print "resource: " $0}' "$1"
@@ -139,7 +162,7 @@ check_diff() {
     reference="${TMPDIR:-/tmp}/frame-base.$$"
     git show "$base:$1" >"$reference"
     if [ "$(contract "$reference")" != "$(contract "$1")" ]; then
-      printf 'Frame contract changed since base %s (paths, locked tests, locked_at, holdout_sha or obligations; a re-lock is a GIT-7 gate)\n' "$base" >&2
+      printf 'Frame contract changed since base %s (instructions, paths, locked tests, locked_at, holdout_sha or obligations; a re-lock is a GIT-7 gate)\n' "$base" >&2
       bad=1
     fi
   fi
@@ -295,6 +318,7 @@ case "$command" in
   allowed) allowed "$1" ;;
   reservations) reservations "$1" ;;
   locked) locked_tests "$1" ;;
+  plan-check) plan_check "$1" ;;
   check-diff) check_diff "$1" ;;
   run-tests) run_tests "$@" ;;
   advance) advance "$@" ;;

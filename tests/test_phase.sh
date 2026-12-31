@@ -33,6 +33,23 @@ expect_status() { # expect_status <code> <cmd...>
 }
 
 write_frame "$frame" c1
+expect_status 1 bash "$phase" plan-check "$frame"
+cat >>"$frame" <<'PLAN'
+
+## Implementation plan
+
+| Step | Paths | How | Why | Verify |
+|---|---|---|---|---|
+| 1 | src/a.sh | export a | reuse shell | bash tests/c1_test.sh |
+| 2 | src/b.sh | call a | preserve contract | bash tests/c1_test.sh |
+PLAN
+expect_status 0 bash "$phase" plan-check "$frame"
+cp "$frame" "$TEST_ROOT/valid-plan"
+sed 's/| 2 | src\/b.sh/| 3 | src\/b.sh/' "$TEST_ROOT/valid-plan" >"$frame"
+expect_status 1 bash "$phase" plan-check "$frame"
+sed 's/| reuse shell |/|   |/' "$TEST_ROOT/valid-plan" >"$frame"
+expect_status 1 bash "$phase" plan-check "$frame"
+cp "$TEST_ROOT/valid-plan" "$frame"
 printf 'echo b\n' >src/b.sh
 printf '[ -f src/a.sh ]\n' >tests/c1_test.sh
 commit 'chore: seed'
@@ -70,6 +87,14 @@ assert_file_contains docs/phases/c1.jsonl '"base":"'
 assert_file .agents-fw/.state/active-frame
 assert_file_contains .agents-fw/.state/active-frame "$frame"
 commit 'chore: executing'
+
+# The implementation instructions and signatures are immutable during execution.
+sed 's/| new | `a` |/| new | `other` |/' "$frame" >"$frame.tmp" && mv "$frame.tmp" "$frame"
+expect_status 1 bash "$phase" check-diff "$frame"
+git checkout -q -- "$frame"
+sed 's/reuse shell/choose a new architecture/' "$frame" >"$frame.tmp" && mv "$frame.tmp" "$frame"
+expect_status 1 bash "$phase" check-diff "$frame"
+git checkout -q -- "$frame"
 
 # executing -> review: block check catches out-of-frame and locked-test edits.
 printf 'echo a\n' >src/a.sh
