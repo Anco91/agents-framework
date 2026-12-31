@@ -6,8 +6,10 @@ Cite rules by ID.
 - **TEST-1 MUST** — Priorities:
   - P1 — pure business functions: calculations, rules, transformations, invariants.
   - P2 — validation schemas, the filter builder and translator, mappers.
-  - P3 — integration at a boundary only when it carries a real risk (e.g. filter → SQL/ORM query,
-    a money amount crossing an API).
+  - P3 — subcutaneous journeys through public application/API entrypoints, using real persistence
+    where relevant; assert outputs, effects and failure/rollback.
+  - P4 — cross-feature regressions: follow writes through dependent reads/calculations; keep
+    scenarios independent of UI and implementation internals.
   Why: P1 and P2 are fast, stable, and catch the bugs that cost money.
 
 - **TEST-2 MUST** — No UI tests (render, DOM, JSX, styles, snapshots, visual) unless the human asks
@@ -22,7 +24,7 @@ Cite rules by ID.
   for the nominal case, the edges and the error cases.
   Why: a percentage rewards testing getters and JSX; the criterion rewards testing rules.
 
-- **TEST-4 MUST** — The Advisor's tests fail before execution. The sub-spec records the proof:
+- **TEST-4 MUST** — TDD for backend/domain: the Advisor's new behavioural tests fail before execution. The sub-spec records the proof:
   command and short output (e.g. `vitest run src/domain/charge` → `6 failed`).
   Why: a test that already passes constrains nothing.
   The red and green runs are recorded by `phase.sh run-tests <frame> -- <cmd>`, not by the agent.
@@ -33,7 +35,7 @@ Cite rules by ID.
   Why: the lock is checked by git, not by trust.
 
 - **TEST-6 SHOULD** — Do not mock what you own. A pure function is tested without mocks; a boundary
-  test uses a real test database or an in-memory fake, not a mock of your own service.
+  test uses a real test database for persistence invariants; isolated integrations may use a fake, not a mock of your own service.
   Why: mocks of your own code test the mock.
 
 - **TEST-7 SHOULD** — Name tests after the rule, not the function:

@@ -1,5 +1,9 @@
 # Guide d'utilisation
 
+> Mise à jour du socle : pour un nouveau projet, le design doit être scellé avant la factory.
+> Les profils de langage et les commandes de modèles sont configurables. Voir [Factory portable](design/factory-portable.md).
+
+
 Ce guide explique comment installer et utiliser `agents-framework` sur un projet, du premier
 `init.sh` jusqu'à la première sous-spec livrée. Pour le pourquoi et la vue d'ensemble, voir le
 [`README`](../README.md). Pour les décisions de conception, voir

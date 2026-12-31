@@ -45,6 +45,7 @@ Four roles, defined by capability. The human checks only GIT-7 gates. Cite rules
   Why: model names and prices change weekly; LLMs suggest obsolete or invented slugs. Aliases track the tier.
 
 - **ROLE-7 SHOULD** — Use a local model or the editor's built-in completion for autocompletion.
+  A local tool-capable agent may also fill any factory role if it meets the acceptance gates.
   Never a paid chat model.
   Why: completion requests fire on every pause while typing.
 

@@ -8,6 +8,10 @@ Checked by `.agents-fw/scripts/arch-check.sh`.
 <!-- Language, framework, ORM, test runner, package manager, runtime versions. -->
 - <item>
 
+## Profile and boundaries
+
+- <selected profile, bounded contexts, dependency direction, native checks>
+
 ## Module map
 
 <!-- One line per module: path — responsibility — main collaborators. -->
