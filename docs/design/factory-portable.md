@@ -141,6 +141,29 @@ diffèrent. Utiliser l'isolation des sessions pour protéger l'évaluateur exter
 coût fournisseur et les tokens ne sont pas estimés à partir des durées ; les appels des
 CLI configurés peuvent être payants.
 
+## Mesure et budgets persistants
+
+Le journal externe journal.tsv conserve le rôle, modèle, durée, code de sortie et coût.
+Les plafonds optionnels s'appliquent au même AGENTS_FW_WORK_DIR, même après relance :
+
+```sh
+export AGENTS_FW_MAX_TOTAL_SESSIONS=100
+export AGENTS_FW_MAX_AGENT_SECONDS=3600
+# Facultatif : mesure externe en micro-unités monétaires dans une devise unique.
+export AGENTS_FW_METER_CMD='/absolute/path/to/trusted-meter'
+export AGENTS_FW_MAX_COST_MICROS=5000000
+bash .agents-fw/scripts/factory-budget.sh report /path/to/project-factory/journal.tsv
+```
+
+La commande de mesure s'exécute côté orchestrateur, avec AGENTS_FW_METER_LOG,
+AGENTS_FW_METER_ROLE, AGENTS_FW_METER_MODEL et AGENTS_FW_METER_SLICE ; elle doit retourner
+un entier (ou unknown) fondé sur une source de mesure fiable, pas sur une affirmation
+de l'agent. Le plafond monétaire exige ce compteur et bloque si un coût antérieur est inconnu.
+Les limites sont vérifiées avant de démarrer la session suivante ; elles ne peuvent pas
+interrompre une requête en cours, ni reconstituer des sessions perdues par un crash.
+Prévoir aussi les limites de crédit du fournisseur. Les anciens journaux sans mesure restent
+lisibles ; ne pas effacer l'historique pour contourner un plafond.
+
 ## Sécurité et limites
 
 Un clone Git ne protège ni l'hôte ni les fichiers hors clone d'une commande agent. Exécuter
@@ -148,5 +171,5 @@ les wrappers dans un conteneur ou une VM à privilèges minimaux, avec accès r�
 limités, et garder les identifiants de publication hors de l'environnement des agents.
 Le sceau ne remplace pas l'isolation. Les portes GIT-7 existantes restent valides ; une action
 imprévue et dangereuse doit être parquée, pas approuvée par un autre LLM. Cette version ne
-fournit pas de garantie de sandbox absolue, de mesure de coût par modèle, de clients API propriétaires,
+fournit pas de garantie de sandbox absolue, de mesure de coût fournisseur native, de clients API propriétaires,
 ni de déploiement autonome en production.
