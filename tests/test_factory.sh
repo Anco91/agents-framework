@@ -55,7 +55,7 @@ case "$role" in
     sed -e "s/NN-slug/$(basename "${frame%.md}")/" -e "s/^locked_tests: \[\]/locked_tests:\\
   - tests\/$name.sh/" -e "s/path\/to\/file\.ts/src\/$name/" -e '/path\/to\/existing\.ts/d' \
       -e '/^1\. <observable obligation/s/.*/1. it exists/' .agents-fw/templates/SUB_SPEC.md >"$frame"
-    if [ "$MODE" = parallel ]; then
+    if [ "$MODE" = parallel ] || [ "$MODE" = parallel-provider-pause ]; then
       printf '\n## Parallel resources\n- write %s\n' "$name" >>"$frame"
     fi
     mkdir -p tests
@@ -82,6 +82,11 @@ case "$role" in
         [ "$tries" -lt 100 ] || exit 7
         sleep 0.1
       done
+    fi
+    if { [ "$MODE" = provider-pause ] || { [ "$MODE" = parallel-provider-pause ] && [ "$name" = a ]; }; } && once quota; then
+      echo partial >"src/$name"
+      save 'feat: incomplete'
+      exit 75
     fi
     if [ "$MODE" = early ] && once early; then exit 0; fi
     if [ "$MODE" = limit ] && once limit; then exit 1; fi
@@ -387,3 +392,35 @@ run 2 run
 assert_file "$factory"
 assert_file_contains "$ROOT/framework/rules/autonomy.md" '**AUTO-8 MUST**'
 assert_file_contains "$ROOT/framework/core.md" 'factory.sh'
+
+
+# Provider pauses do not park slices, retry, publish partial commits or reset budgets.
+setup provider-pause a
+run 7 run --max 8
+not_delivered a
+assert_eq 1 "$(sessions executor)"
+assert_no_file "$W/parked/01-a"
+assert_no_file "$W/state/01-a.session-active"
+assert_no_file "$W/lock"
+assert_no_file "$W/clones/01-a/src/a"
+assert_eq 75 "$(tail -n 1 "$W/journal.tsv" | cut -f 4)"
+run 0 run --max 8
+delivered a
+assert_eq 2 "$(sessions executor)"
+
+
+# Parallel worker pauses are collected without parking the row or leaving a lease.
+setup parallel-provider-pause
+printf '| 01 | specs/01-a.md | a | draft | — | — |\n| 02 | specs/02-b.md | b | draft | — | — |\n' >>"$P/specs/SPEC_MASTER.md"
+git -C "$P" commit -qam 'docs: parallel provider graph'
+run 7 run --max 8 --jobs 2
+assert_eq 2 "$(sessions executor)"
+not_delivered a
+not_delivered b
+assert_no_file "$W/parked/01-a"
+assert_no_file "$W/parallel-batch"
+assert_no_file "$W/lock"
+assert_eq 1 "$(awk -F '\t' '$4==75 {n++} END {print n+0}' "$W/journal.tsv")"
+run 0 run --max 8 --jobs 1
+delivered a
+delivered b
