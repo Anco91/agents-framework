@@ -199,7 +199,9 @@ Sub-spec: $frame
 $2
 Commit your work with the trailer "Spec: $frame". Never push, merge, dispatch an agent or ask the human.
 Integrated locked tests, approved project design/scope, .agents-fw/, .claude/ and CI files are immutable. If the work needs one of
-them changed, or hits another GIT-7 gate, write the reason in .agents-fw/.state/human-gate and stop.
+them changed, or hits another GIT-7 policy boundary, write the reason in .agents-fw/.state/human-gate and stop.
+The program rejects the blocked session and may retry inside the existing policy; never ask for human approval,
+never treat a retry as permission, and never weaken a policy to finish a slice.
 EOT
   [ ! -s "$state/$id.report" ] || printf '\nThe previous attempt was refused:\n%s\n' "$(tail -n 60 "$state/$id.report")"
   last=$(find docs/handoffs -type f -name "*$id*.md" 2>/dev/null | LC_ALL=C sort | tail -n 1)
@@ -276,10 +278,30 @@ check_delivery() { # everything the trunk needs, before a review is paid for
   [ -z "$(sealed)" ] || run_holdout || return 1
 }
 
-gated() { # an agent raised a GIT-7 gate
-  gate=.agents-fw/.state/human-gate
-  [ -f "$gate" ] && [ ! -L "$gate" ] || return 1
-  park "$id" "human gate: $(head -c 2000 "$gate")"
+gated() { # a reported policy blocker is a refusal, never an approval request
+  local stage=$1 gate=.agents-fw/.state/human-gate reason
+  [ -e "$gate" ] || [ -L "$gate" ] || return 1
+  if [ -L .agents-fw ] || [ -L .agents-fw/.state ] || [ -L "$gate" ] || [ ! -f "$gate" ]; then
+    park "$id" 'policy blocker: invalid gate marker; no integration'
+    return 0
+  fi
+  reason=$(head -c 2000 "$gate")
+  # Do not keep any candidate changes from a blocked session. A fresh role may
+  # find a compliant solution within the approved design; no policy is overridden.
+  git reset -q --hard "$before" && git clean -qfd || die 5 'cannot discard blocked candidate'
+  if [ -L .agents-fw ] || [ -L .agents-fw/.state ] || [ -L "$gate" ]; then
+    park "$id" 'policy blocker: invalid gate marker after reset; no integration'
+    return 0
+  fi
+  rm -f -- "$gate" || die 5 'cannot clear blocked candidate marker'
+  if [ -L .agents-fw/holdout ]; then
+    park "$id" 'policy blocker: invalid candidate holdout directory; no integration'
+    return 0
+  fi
+  # The trusted sealed copy, if any, remains outside this clone.
+  rm -rf -- ".agents-fw/holdout/${id:?}" || die 5 'cannot discard blocked candidate holdout'
+  refuse "$stage" "policy blocker: $reason"
+  return 0
 }
 
 refuse() { # refuse <stage> <report>: count the attempt; then route once, then park
@@ -316,7 +338,7 @@ advise() {
     task="$task If independent parallel execution is safe, declare all shared domain resources in ## Parallel resources as '- read name' or '- write name'. Otherwise leave it empty."
   fi
   session "$id" advisor "${AGENTS_FW_ADVISOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}" "$(prompt Advisor "$task")"
-  gated && return 0
+  gated advisor && return 0
   if [ -d ".agents-fw/holdout/$id" ]; then # out of the clone before an Executor sees it
     mkdir -p "$work/holdout"
     rm -rf "${work:?}/holdout/${id:?}"
@@ -364,7 +386,7 @@ execute() {
     role=escalation
   fi
   session "$id" "$role" "$command" "$(prompt Executor 'Implement this sub-spec (.agents-fw/procedures/execute.md). The phase is already executing: never advance it to executing yourself. End with phase.sh commit, then phase.sh finish. Blocked: phase.sh block.')"
-  gated && return 0
+  gated executor && return 0
   # The base of the block check is ours: no rewritten ledger, no second start (check-diff would forget).
   lines=$(awk 'END { print NR }' "$state/$id.ledger")
   if ! head -n "$lines" "$ledger" 2>/dev/null | cmp -s - "$state/$id.ledger" ||
@@ -423,7 +445,7 @@ review() {
   evidence=${frame%.md}
   case "$frame" in */frame.md) evidence=$(dirname "$frame") ;; esac
   session "$id" reviewer "${AGENTS_FW_REVIEWER_CMD:-${AGENTS_FW_AGENT_CMD:-}}" "$(prompt Reviewer "Review the diff since $base (.agents-fw/procedures/review.md, steps 1 and 3 to 9). The gate, all tests and the holdouts already pass. Write only $evidence/review.md: one 'O<n>: pass|fail' line per obligation, then 'Verdict: approve' or 'Verdict: changes'. Do not advance the phase.")"
-  gated && return 0
+  gated reviewer && return 0
   bad=$(only_in "$before" "$evidence/review.md" docs/handoffs/)$(dirty)
   if [ -n "$bad" ]; then
     discard "$before"
@@ -638,7 +660,7 @@ plan_session() { # leaves plan.ready when the planning commit is acceptable
   items=$(todo .)
   awk -F'|' '$2 ~ /^[ \t]*[0-9]+[ \t]*$/ {print}' "$frame" >"$state/plan.rows"
   session plan planner "${AGENTS_FW_PLANNER_CMD:-${AGENTS_FW_ADVISOR_CMD:-${AGENTS_FW_AGENT_CMD:-}}}" "$(prompt PM "Take the first '- [ ]' line of specs/BACKLOG.md. Add its vertical slices as 'draft' rows at the end of the table in specs/SPEC_MASTER.md, with new sub-spec paths and explicit dependency IDs when required (WF-3: one row when it fits one session). Tick the line '- [x]'. Change nothing else, write no sub-spec.")"
-  gated && return 0
+  gated planner && return 0
   awk -F'|' '$2 ~ /^[ \t]*[0-9]+[ \t]*$/ {print}' "$frame" >"$state/plan.after"
   bad=$(only_in "$before" specs/SPEC_MASTER.md specs/BACKLOG.md)$(dirty)
   if ! result=$(design_check 2>&1); then bad="$bad
@@ -865,7 +887,7 @@ run() {
     fi
     say 'everything is delivered'; exit 0
   fi
-  printf 'factory: waiting for you:\n%s\n' "$waiting"
+  printf 'factory: policy-blocked or refused slices (no delivery):\n%s\n' "$waiting"
   exit 3
 }
 
