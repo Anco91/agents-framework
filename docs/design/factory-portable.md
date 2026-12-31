@@ -90,6 +90,26 @@ escalade éventuelle, puis parking et poursuite des tranches indépendantes.
 Les validations sont des programmes : verrous de tests, diff, tests complets, contrôles natifs,
 holdouts et CI. La pertinence sémantique du plan et des tests reste faillible.
 
+## Reprise après une CI indisponible
+
+Une CI rouge renvoie le travail à l'Executor (avant la review) ; une CI sans
+verdict suspend la publication, sans nouvelle session LLM. Les jobs annulés
+peuvent être relancés si la liste des jobs du workflow ne révèle aucun échec réel.
+
+```sh
+export AGENTS_FW_CI_RETRIES=2        # tentatives supplémentaires
+export AGENTS_FW_CI_RETRY_WAIT=60    # délai en secondes
+export AGENTS_FW_CI_RERUN_CANCELLED=1 # 0 pour désactiver
+```
+
+Le plafond s'ajoute à CI_TIMEOUT/CI_GRACE (un délai par vérification). Une
+permission Actions insuffisante empêche la relance automatique, pas la lecture
+des résultats. Après épuisement, le code de sortie 6 signifie « CI suspendue » ;
+relancer `factory.sh run` suffit, sans `retry <id>`. Un superviseur externe peut
+gérer cette reprise. Les preuves de publication sont liées au SHA du clone et
+du tronc : un changement déclenche les contrôles normaux, tandis qu'une reprise
+à commits identiques ne paie pas une seconde review. Aucun merge sans CI verte.
+
 ## Isolation optionnelle des sessions
 
 Le wrapper Docker est livré avec le framework. Préparer une image locale de confiance

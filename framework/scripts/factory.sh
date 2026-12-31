@@ -10,13 +10,15 @@
 # AGENTS_FW_TEST_CMD (required) runs all tests; AGENTS_FW_SETUP_CMD installs dependencies;
 # AGENTS_FW_HOLDOUT_CMD runs the tests in $HOLDOUT_DIR; AGENTS_FW_PROTECTED adds protected paths.
 # AGENTS_FW_PUBLISH=local merges into the local trunk instead; AGENTS_FW_REMOTE (origin).
-# exit: 0 finished or stopped, 2 configuration, 3 finished with parked rows, 4 --max, 5 host failure
+# exit: 0 finished or stopped, 2 configuration, 3 parked rows, 4 --max, 5 host failure, 6 CI suspended
 set -eu
 
 script_dir=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 attempts=${AGENTS_FW_MAX_ATTEMPTS:-3}
 retry_wait=${AGENTS_FW_RETRY_WAIT:-900}
 host_retries=${AGENTS_FW_HOST_RETRIES:-24}
+ci_retries=${AGENTS_FW_CI_RETRIES:-2}
+ci_retry_wait=${AGENTS_FW_CI_RETRY_WAIT:-60}
 max=40
 jobs=1
 parallel_worker=0
@@ -468,6 +470,7 @@ network() { # network <message>: wait before another try, or give up
 }
 
 github() { # github <publish-github.sh args...>: its exit code, its report in $report
+  local ci_retry_count=0
   refused=0
   while :; do
     code=0
@@ -477,9 +480,18 @@ github() { # github <publish-github.sh args...>: its exit code, its report in $r
       AGENTS_FW_TRUNK=$trunk AGENTS_FW_REMOTE=$remote AGENTS_FW_PUSHED_DIR=$work/pushed \
         bash "$script_dir/publish-github.sh" "$@" 2>&1
     ) || code=$?
-    [ "$code" -ne 2 ] || die 2 "$report"
-    [ "$code" -eq 5 ] || return "$code"
-    network "$report"
+    case "$code" in
+      2) die 2 "$report" ;;
+      4)
+        stopped
+        [ "$ci_retry_count" -lt "$ci_retries" ] || die 6 "CI suspended; run again to resume: $report"
+        ci_retry_count=$((ci_retry_count+1))
+        say "CI has no verdict; retry $ci_retry_count/$ci_retries in ${ci_retry_wait}s: $report"
+        sleep "$ci_retry_wait"
+        ;;
+      5) network "$report" ;;
+      *) return "$code" ;;
+    esac
   done
 }
 
@@ -534,40 +546,55 @@ review_combined() { # re-review the result against the new trunk, not an earlier
 }
 
 integrate() {
-  [ ! -f "$state/$id.premerge" ] || discard "$(cat "$state/$id.premerge")"
-  if ! report=$(scope); then
-    park "$id" "$report"
-    return 0
+  publication_ready=0
+  if [ -f "$state/$id.publish-ready" ]; then
+    sync_trunk
+    if [ "$(cat "$state/$id.publish-ready")" = "$(git rev-parse HEAD) $(git -C "$root" rev-parse HEAD)" ] &&
+      [ -z "$(git status --porcelain --untracked-files=no)" ] && [ -z "$(dirty)" ] && design_check; then
+      publication_ready=1
+      say "$id: resuming publication of the previously validated commit"
+    else
+      forget publish-ready
+    fi
   fi
-  sync_trunk
-  if ! report=$(scope); then
-    restart "$report"
-    return 0
-  fi
-  if trunk_moved; then
-    git rev-parse HEAD >"$state/$id.premerge" # test the combination first
-    git fetch -q "$root" HEAD
-    if ! merge_moved; then
-      restart 'conflict with commits made on the trunk meanwhile'
+  if [ "$publication_ready" -eq 0 ]; then
+    [ ! -f "$state/$id.premerge" ] || discard "$(cat "$state/$id.premerge")"
+    if ! report=$(scope); then
+      park "$id" "$report"
       return 0
     fi
-    if ! report=$(design_check 2>&1 && fresh_tests && { [ -z "$(sealed)" ] || run_holdout; }); then
-      restart "tests fail once merged with the trunk: $(printf '%s' "$report" | tail -n 5)"
+    sync_trunk
+    if ! report=$(scope); then
+      restart "$report"
       return 0
     fi
-    save 'chore(factory): record combined holdout checks' docs/phases
-    # Explicit status; do not make a whole session run under an errexit-suppressing conditional.
-    review_combined
-    if [ "$combined_ok" -ne 0 ]; then
-      restart 'combined review did not approve the current trunk combination'
-      return 0
+    if trunk_moved; then
+      git rev-parse HEAD >"$state/$id.premerge" # test the combination first
+      git fetch -q "$root" HEAD
+      if ! merge_moved; then
+        restart 'conflict with commits made on the trunk meanwhile'
+        return 0
+      fi
+      if ! report=$(design_check 2>&1 && fresh_tests && { [ -z "$(sealed)" ] || run_holdout; }); then
+        restart "tests fail once merged with the trunk: $(printf '%s' "$report" | tail -n 5)"
+        return 0
+      fi
+      save 'chore(factory): record combined holdout checks' docs/phases
+      # Explicit status; do not make a whole session run under an errexit-suppressing conditional.
+      review_combined
+      if [ "$combined_ok" -ne 0 ]; then
+        restart 'combined review did not approve the current trunk combination'
+        return 0
+      fi
     fi
+    printf '%s %s\n' "$(git rev-parse HEAD)" "$(git -C "$root" rev-parse HEAD)" >"$state/$id.publish-ready.tmp"
+    mv "$state/$id.publish-ready.tmp" "$state/$id.publish-ready"
   fi
   verdict=0
   land "$id: $(outcome "$frame")" || verdict=$?
   case "$verdict" in
     0) ;;
-    3) integrate; return 0 ;;
+    3) forget publish-ready; integrate; return 0 ;;
     *) park "$id" "GitHub: $report"; return 0 ;;
   esac
   close_clone "$id"
@@ -750,6 +777,9 @@ run() {
     jobs=1
   fi
   case "$max" in '' | *[!0-9]*) die 2 '--max must be a number' ;; esac
+  for limit in "$ci_retries" "$ci_retry_wait"; do
+    case "$limit" in ''|*[!0-9]*|0[0-9]*) die 2 'CI retry limits must be non-negative integers' ;; esac
+  done
   stopped
   if [ "${AGENTS_FW_MAX_COST_MICROS:-0}" != 0 ] && [ -z "${AGENTS_FW_METER_CMD:-}" ]; then
     die 2 'a cost budget requires AGENTS_FW_METER_CMD'

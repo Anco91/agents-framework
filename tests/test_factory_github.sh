@@ -97,13 +97,28 @@ case "$all" in
     for f in "$T"/gh/[0-9]*; do [ -f "$f" ] && [ "$(cat "$f")" = "$branch" ] && basename "$f"; done
     exit 0
     ;;
+  *'/rerun-failed-jobs'*)
+    [ ! -e "$T/rerun-denied" ] || { echo 'HTTP 403' >&2; exit 1; }
+    [ ! -e "$T/rerun-recovers" ] || : >"$T/again"
+    ;;
+  *'/actions/runs/'*'/jobs?'*)
+    c=cancelled
+    [ "$MODE" != mixed ] || c=failure
+    printf 'completed\t%s\n' "$c"
+    ;;
   *'/actions/runs?'* | *'/check-runs?'*)
     sha=$(printf '%s' "$all" | sed 's/.*\([0-9a-f]\{40\}\).*/\1/')
     [ "$MODE" != silent ] || exit 0
     c=success
     git -C "$R" grep -q ci-red "$sha" -- src && c=failure
     # Like GitHub: a job without a runner is "cancelled", its workflow is "failure".
-    if [ "$MODE" = cancelled ] && [ ! -e "$T/again" ]; then
+    cancel=0
+    case "$MODE" in
+      cancelled|mixed|stop-cancel) cancel=1 ;;
+      final-cancel) if git -C "$R" grep -q 'Verdict: approve' "$sha" -- specs; then cancel=1; fi ;;
+    esac
+    if [ "$cancel" -eq 1 ] && [ ! -e "$T/again" ]; then
+      [ "$MODE" != stop-cancel ] || : >"$T/proj/.agents-fw/STOP"
       case "$all" in *check-runs*) c=cancelled ;; *) c=failure ;; esac
     fi
     s=completed
@@ -121,7 +136,7 @@ chmod +x "$T/bin/gh"
 setup() { # setup <mode> <backlog item...>
   MODE=$1
   shift
-  rm -rf "$T/proj" "$T/proj-factory" "$T/remote.git" "$T/gh" "$T"/polled-* "$T/fixed" "$T/again" "$T/gh.log" "$T/sessions"
+  rm -rf "$T/proj" "$T/proj-factory" "$T/remote.git" "$T/gh" "$T"/polled-* "$T/fixed" "$T/again" "$T/rerun-recovers" "$T/rerun-denied" "$T/gh.log" "$T/sessions"
   mkdir -p "$T/gh" "$T/proj/tests" "$T/proj/specs" "$T/proj/.agents-fw" "$T/proj/.github/workflows"
   P="$T/proj"
   cp -R "$FW/scripts" "$FW/templates" "$P/.agents-fw/"
@@ -150,7 +165,8 @@ run() { # run <expected exit> [args...]
     # shellcheck disable=SC2016 # expanded by the factory
     export AGENTS_FW_TEST_CMD='[ -z "${GH_TOKEN:-}" ] && sh run-tests.sh' AGENTS_FW_RETRY_WAIT=0
     export AGENTS_FW_LEGACY_UNAPPROVED=1
-    export AGENTS_FW_CI_POLL=0 AGENTS_FW_CI_GRACE=1
+    export AGENTS_FW_CI_POLL=0 AGENTS_FW_CI_GRACE=1 AGENTS_FW_CI_RETRY_WAIT=0
+    export AGENTS_FW_CI_RETRIES=${AGENTS_FW_CI_RETRIES:-0}
     bash .agents-fw/scripts/factory.sh "$@"
   ) >"$T/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || fail "$MODE: expected exit $want, got $got: $(tail -n 30 "$T/out")"
@@ -188,18 +204,76 @@ run 0 run
 assert_eq a "$(on_github a)" 'fixed after a red CI'
 assert_eq 2 "$(sessions executor)" 'the Executor gets a second session'
 assert_file_contains "$T/prompt.executor" 'CI LOG: ci-red found'
+! grep -q rerun-failed-jobs "$T/gh.log" || fail 'real red CI was retried as infrastructure'
 
-# 3. Cancelled or missing checks are never green.
+# 3. Cancelled or missing checks are never green; retry needs no new LLM.
 setup silent a
-run 3 run
+run 6 run
 assert_eq '' "$(git -C "$T/remote.git" log --format=%s --grep='Merge #' main)" 'nothing merged without a check'
+assert_no_file "$T/proj-factory/parked/plan"
 setup cancelled a
-run 3 run
+run 6 run
 assert_file_contains "$T/out" 'cancelled'
+assert_eq 1 "$(sessions planner)" 'plan retained on suspension'
+assert_no_file "$T/proj-factory/parked/plan"
 : >"$T/again"
-run 0 retry plan
 run 0 run
-assert_eq a "$(on_github a)" 'retry reads the checks again'
+assert_eq a "$(on_github a)" 'run reads the checks again'
+assert_eq 1 "$(sessions planner)" 'no repeated plan after resumption'
+
+# Re-run only a workflow whose jobs have no true failure.
+setup cancelled a
+: >"$T/rerun-recovers"
+AGENTS_FW_CI_RETRIES=1 run 0 run
+assert_eq a "$(on_github a)" 'automatic retry recovered'
+assert_eq 1 "$(sessions planner)" 'rerun used no additional model session'
+assert_eq 1 "$(grep -c rerun-failed-jobs "$T/gh.log")" 'only one rerun'
+setup mixed a
+run 6 run
+! grep -q rerun-failed-jobs "$T/gh.log" || fail 'workflow with a real failure was rerun'
+setup cancelled a
+: >"$T/rerun-denied"
+run 6 run
+assert_eq 1 "$(sessions planner)" 'rerun permission failure did not call a model'
+assert_no_file "$T/proj-factory/parked/plan"
+
+setup cancelled a
+AGENTS_FW_CI_RERUN_CANCELLED=0 run 6 run
+! grep -q rerun-failed-jobs "$T/gh.log" || fail 'rerun was explicitly disabled'
+setup stop-cancel a
+run 0 run
+! grep -q rerun-failed-jobs "$T/gh.log" || fail 'STOP permitted a rerun'
+assert_eq '' "$(git -C "$T/remote.git" log --format=%s --grep='Merge #' main)" 'STOP prevented merge'
+
+# Completed combined review survives external CI suspension and identical trunk.
+setup final-cancel a
+run 4 run --max 3
+git clone -q "$T/remote.git" "$T/combined-$$" 2>/dev/null
+echo hi >"$T/combined-$$/note"
+git -C "$T/combined-$$" add note
+git -C "$T/combined-$$" -c user.name=o -c user.email=o@o commit -qm 'docs: note'
+git -C "$T/combined-$$" push -q origin main
+run 6 run
+assert_eq 2 "$(sessions reviewer)" 'initial and combined review completed'
+assert_no_file "$T/proj-factory/parked/01-a"
+: >"$T/again"
+run 0 run
+assert_eq a "$(on_github a)" 'combined commit published after resumption'
+assert_eq 2 "$(sessions reviewer)" 'no repeat paid review on unchanged combination'
+
+# A changed trunk invalidates the previously validated publication checkpoint.
+setup final-cancel a
+run 6 run
+assert_eq 1 "$(sessions reviewer)" 'initial review completed before suspension'
+git clone -q "$T/remote.git" "$T/changed-$$" 2>/dev/null
+echo hi >"$T/changed-$$/note"
+git -C "$T/changed-$$" add note
+git -C "$T/changed-$$" -c user.name=o -c user.email=o@o commit -qm 'docs: note'
+git -C "$T/changed-$$" push -q origin main
+: >"$T/again"
+run 0 run
+assert_eq a "$(on_github a)" 'published on changed trunk'
+assert_eq 2 "$(sessions reviewer)" 'new combined review required when trunk changes'
 
 # 4, 8. Someone pushes to the trunk meanwhile; the network drops once; no second PR.
 setup moved a
