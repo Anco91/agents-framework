@@ -281,9 +281,8 @@ assert_file_contains "$W/state/.refusals.tsv" $'01-a\texecutor\t3\tphase_not_fin
 # The experimental six-session budget is persistent and never starts a seventh.
 setup lazy-six a b
 (
-  export AGENTS_FW_MAX_TOTAL_SESSIONS=6 AGENTS_FW_MAX_ATTEMPTS=2
-  run 4 run --max 6
-  run 4 run --max 6
+  AGENTS_FW_MAX_TOTAL_SESSIONS=6 AGENTS_FW_MAX_ATTEMPTS=2 run 4 run --max 6
+  AGENTS_FW_MAX_TOTAL_SESSIONS=6 AGENTS_FW_MAX_ATTEMPTS=2 run 4 run --max 6
   assert_eq 6 "$(wc -l <"$LOG" | tr -d ' ')" 'six-session cap across invocations'
   not_delivered a
   assert_file_contains "$W/state/.refusals.tsv" $'01-a\texecutor\t2\tphase_not_finished\troute\tnone'

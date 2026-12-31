@@ -91,9 +91,10 @@ refusal_event() { # <stage> <attempt> <reason> <action> [agent hint]
   esac
   case "$4" in retry|route|park) ;; *) die 5 'invalid refusal action' ;; esac
   case "$hint" in none|unclassified|auth_boundary|data_change|locked_test|frame_scope|protected_path|design_conflict|must_rule|release|environment|other) ;; *) hint=unclassified ;; esac
-  [ ! -L "$state" ] && [ ! -L "$refusal_journal" ] &&
-    { [ ! -e "$refusal_journal" ] || [ -f "$refusal_journal" ]; } ||
+  if [ -L "$state" ] || [ -L "$refusal_journal" ] ||
+    { [ -e "$refusal_journal" ] && [ ! -f "$refusal_journal" ]; }; then
     die 5 'invalid refusal journal'
+  fi
   # One short append per decision; parallel workers never truncate the file.
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$event_id" "$1" "$2" "$3" "$4" "$hint" >>"$refusal_journal" ||
     die 5 'cannot append refusal journal'
