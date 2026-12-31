@@ -43,6 +43,17 @@ Checked by `bash framework/scripts/arch-check.sh ARCHITECTURE.md`.
 | `framework/scripts/run-report.sh` | file | Determinism over N runs: decision, tool-set and tool-sequence agreement, tokens per success |
 | `framework/scripts/relay.sh` | file | Headless next-session loop from the latest handoff |
 | `framework/scripts/session-gauge.sh` | file | SES-2 gauge: context tokens (tool calls as fallback); PreToolUse hard cap; Stop guard |
+| `framework/scripts/agent-run.sh` | file | Host CLI adapter; explicit Codex auth and provider pause |
+| `framework/scripts/agent-container.sh` | file | Containerized agent command isolation |
+| `framework/scripts/design-gate.sh` | file | Approved design seal |
+| `framework/scripts/dependencies.sh` | file | Dependency graph validation and scheduling |
+| `framework/scripts/factory.sh` | file | Deterministic factory coordinator, delivery and provider pause |
+| `framework/scripts/factory-supervisor.sh` | file | Bounded crash-aware supervisor |
+| `framework/scripts/factory-budget.sh` | file | Persistent session, time and cost budget |
+| `framework/scripts/benchmark.sh` | file | Isolated model benchmark and ranking |
+| `framework/scripts/publish-github.sh` | file | GitHub publication and CI gate |
+| `framework/scripts/parallel-plan.sh` | file | Independent executor plan |
+| `framework/scripts/parallel-leases.sh` | file | Durable parallel worker reservations |
 | `init.sh` | file | Installer and updater |
 | `framework/core.md` | file | Managed project block |
 | `framework/templates/` | folder | Project document templates |
@@ -67,3 +78,4 @@ Checked by `bash framework/scripts/arch-check.sh ARCHITECTURE.md`.
 | 2026-11-24 | OpenSpec is the default spec workflow (10); supersedes 09 "documentation only". Sub-spec = OpenSpec change + `frame.md`; `init.sh` still never touches `openspec/` or calls `npx` | The human asked for OpenSpec by default; the agent runs `openspec init`, the installer stays offline and idempotent |
 | 2026-11-24 | A PM role decides in place of the human (AUTO-1..6); human gates stay exactly the GIT-7 list | The human asked for an autonomous team; they nearly always took the recommended option |
 | 2026-11-24 | A running session cannot restart itself; continuation is an outer `relay.sh` loop started by the human, host command from `AGENTS_FW_RELAY_CMD` | No host exposes a safe self-reset; a bypass-permissions default is forbidden |
+| 2026-12-31 | Codex auth mode explicitly selected; quota pause never triggers provider fallback | Keep subscription and API billing separate |
