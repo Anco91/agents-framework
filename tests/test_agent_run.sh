@@ -62,6 +62,7 @@ assert_no_file "$CAPTURE"
 # Subscription authentication never runs inference with API keys or an unknown identity.
 (
   unset CI GITHUB_ACTIONS RUNNER_ENVIRONMENT
+  # shellcheck disable=SC2030 # intentionally isolate the subscription test
   export AGENTS_FW_CODEX_AUTH_MODE=chatgpt_subscription
   export OPENAI_API_KEY=fake-test-key CODEX_API_KEY=fake-test-key CODEX_ACCESS_TOKEN=fake-test-token OPENAI_BASE_URL=fake-url
   bash "$S" codex <prompt
@@ -96,6 +97,7 @@ assert_no_file "$CAPTURE"
 )
 (
   unset CODEX_API_KEY OPENAI_API_KEY CODEX_HOME
+  # shellcheck disable=SC2031 # independent API-mode test
   export AGENTS_FW_CODEX_AUTH_MODE=api_key CODEX_HOME="$TEST_ROOT/api-home"
   rm -f "$CAPTURE"
   if bash "$S" codex <prompt; then fail 'API mode accepted no explicit key'; fi
