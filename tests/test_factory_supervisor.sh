@@ -23,7 +23,7 @@ printf '%s %s\n' "$3" "$5" >>"$T/calls"
 n=$(wc -l <"$T/calls" | tr -d ' ')
 code=$(sed -n "${n}p" "$T/codes")
 [ -n "$code" ] || exit 99
-if [ "$code" = 5 ] || [ "$code" = 6 ]; then
+if [ "$code" = 5 ] || [ "$code" = 6 ] || [ "$code" = 7 ]; then
   printf 'date\ta\texecutor\t0\t1\tlog\tmodel\tunknown\n' >>"$AGENTS_FW_WORK_DIR/journal.tsv"
 fi
 [ ! -e "$T/stop" ] || touch .agents-fw/STOP
@@ -106,3 +106,10 @@ assert_eq 1 "$(wc -l <"$T/calls" | tr -d ' ')" 'unaccounted session prevents ret
 assert_file "$AGENTS_FW_WORK_DIR/state/a.session-active"
 run 2
 assert_eq 1 "$(wc -l <"$T/calls" | tr -d ' ')" 'unaccounted session prevents new supervisor'
+
+
+setup 7 0
+run 7 --max 5
+assert_eq 1 "$(wc -l <"$T/calls" | tr -d ' ')" 'provider pause is never retried'
+assert_no_file "$AGENTS_FW_WORK_DIR/supervisor-lock"
+run 0 --max 4
