@@ -288,7 +288,8 @@ gated() { # a reported policy blocker is a refusal, never an approval request
   reason=$(head -c 2000 "$gate")
   # Do not keep any candidate changes from a blocked session. A fresh role may
   # find a compliant solution within the approved design; no policy is overridden.
-  git reset -q --hard "$before" && git clean -qfd || die 5 'cannot discard blocked candidate'
+  git reset -q --hard "$before" || die 5 'cannot reset blocked candidate'
+  git clean -qfd || die 5 'cannot clean blocked candidate'
   if [ -L .agents-fw ] || [ -L .agents-fw/.state ] || [ -L "$gate" ]; then
     park "$id" 'policy blocker: invalid gate marker after reset; no integration'
     return 0
