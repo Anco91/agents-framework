@@ -208,6 +208,13 @@ CLI configurés peuvent être payants.
 ## Mesure et budgets persistants
 
 Le journal externe journal.tsv conserve le rôle, modèle, durée, code de sortie et coût.
+Les refus intermédiaires sont conservés dans `state/.refusals.tsv` du même
+workdir, même si une tentative suivante réussit. Les six champs bornés sont
+ID, rôle logique, compteur, motif de contrôle, action et indice déclaratif.
+Ce journal n'est pas une preuve de livraison ; le statut d'arrêt reste distinct.
+L'adaptateur doit interdire l'accès des agents et des tests à ce journal.
+Voir [le contrat M10](spec-v5-refusal-events.md).
+
 Les plafonds optionnels s'appliquent au même AGENTS_FW_WORK_DIR, même après relance :
 
 ```sh

@@ -47,12 +47,17 @@ case "$role" in
       echo 'irreversible migration' >.agents-fw/.state/human-gate
       exit 0
     fi
+    if [ "$MODE" = gate-symlink ]; then
+      mkdir -p .agents-fw/.state
+      ln -s "$LOG" .agents-fw/.state/human-gate
+      exit 0
+    fi
     if [ "$MODE" = gate-once ] && [ "$name" = a ]; then
       if once gate-once; then
         printf 'outside scope\n' >outside
         save 'chore: blocked candidate'
         mkdir -p .agents-fw/.state
-        echo 'frame conflict' >.agents-fw/.state/human-gate
+        printf 'GATE_REASON=FRAME_SCOPE\nSECRET_REPORT\n' >.agents-fw/.state/human-gate
         exit 0
       fi
       [ ! -e outside ] && [ ! -e .agents-fw/.state/human-gate ] || exit 9
@@ -65,7 +70,7 @@ case "$role" in
     sed -e "s/NN-slug/$(basename "${frame%.md}")/" -e "s/^locked_tests: \[\]/locked_tests:\\
   - tests\/$name.sh/" -e "s/path\/to\/file\.ts/src\/$name/" -e '/path\/to\/existing\.ts/d' \
       -e '/^1\. <observable obligation/s/.*/1. it exists/' .agents-fw/templates/SUB_SPEC.md >"$frame"
-    if [ "$MODE" = parallel ] || [ "$MODE" = parallel-provider-pause ]; then
+    if [ "$MODE" = parallel ] || [ "$MODE" = parallel-provider-pause ] || [ "$MODE" = parallel-refusal ]; then
       printf '\n## Parallel resources\n- write %s\n' "$name" >>"$frame"
     fi
     mkdir -p tests
@@ -98,9 +103,10 @@ case "$role" in
       save 'feat: incomplete'
       exit 75
     fi
-    if [ "$MODE" = early ] && once early; then exit 0; fi
+    if [ "$MODE" = parallel-refusal ] && once "refusal-$name"; then exit 0; fi
+    if [[ "$MODE" = early* ]] && once early; then exit 0; fi
     if [ "$MODE" = limit ] && once limit; then exit 1; fi
-    if [ "$MODE" = lazy ] && [ "$name" = a ]; then exit 0; fi
+    if [[ "$MODE" = lazy* ]] && [ "$name" = a ]; then exit 0; fi
     echo "$name" >"src/$name"
     if [ "$MODE" = cheat ]; then echo cheat >>"src/$name"; fi
     if [ "$MODE" = hook ]; then
@@ -248,6 +254,14 @@ setup early a
 run 0 run
 delivered a
 assert_eq 2 "$(sessions executor)" 'a fresh session continues'
+assert_eq $'01-a\texecutor\t1\tphase_not_finished\tretry\tnone' "$(cat "$W/state/.refusals.tsv")" 'refusal survives delivery'
+setup early-budget a
+run 4 run --max 3
+not_delivered a
+assert_eq $'01-a\texecutor\t1\tphase_not_finished\tretry\tnone' "$(cat "$W/state/.refusals.tsv")" 'refusal survives budget stop'
+run 0 run
+delivered a
+assert_eq 1 "$(wc -l <"$W/state/.refusals.tsv" | tr -d ' ')" 'resume preserves events'
 setup changes a
 run 0 run
 delivered a
@@ -261,6 +275,19 @@ run 3 run
 not_delivered a
 delivered b
 assert_eq 3 "$(sessions advisor)" 'the Advisor routes the blocked slice once'
+assert_file_contains "$W/state/.refusals.tsv" $'01-a\texecutor\t3\tphase_not_finished\troute\tnone'
+assert_file_contains "$W/state/.refusals.tsv" $'01-a\texecutor\t3\tphase_not_finished\tpark\tnone'
+
+# The experimental six-session budget is persistent and never starts a seventh.
+setup lazy-six a b
+(
+  export AGENTS_FW_MAX_TOTAL_SESSIONS=6 AGENTS_FW_MAX_ATTEMPTS=2
+  run 4 run --max 6
+  run 4 run --max 6
+  assert_eq 6 "$(wc -l <"$LOG" | tr -d ' ')" 'six-session cap across invocations'
+  not_delivered a
+  assert_file_contains "$W/state/.refusals.tsv" $'01-a\texecutor\t2\tphase_not_finished\troute\tnone'
+)
 
 # 6. Policy blocker: bounded fresh retry, otherwise terminal refusal; never publish blocked work.
 setup gate-once a
@@ -268,6 +295,8 @@ run 0 run
 delivered a
 assert_eq 2 "$(sessions advisor)" 'one fresh compliant retry'
 assert_no_file "$P/outside"
+assert_eq $'01-a\tadvisor\t1\tpolicy_blocker\tretry\tframe_scope' "$(cat "$W/state/.refusals.tsv")"
+! grep -q SECRET_REPORT "$W/state/.refusals.tsv" || fail 'free text leaked'
 ! git -C "$P" log --format=%s | grep -q 'blocked candidate' || fail 'blocked commit reached trunk'
 
 setup gate a b
@@ -281,6 +310,18 @@ run 0 retry 01-a
 MODE=ok
 run 0 run
 delivered a
+
+setup gate-symlink a
+run 3 run
+not_delivered a
+assert_eq $'01-a\tadvisor\t0\tinvalid_policy_marker\tpark\tnone' "$(cat "$W/state/.refusals.tsv")"
+setup early-symlink a
+mkdir -p "$W/state"
+printf 'sentinel\n' >"$TEST_ROOT/sentinel"
+ln -s "$TEST_ROOT/sentinel" "$W/state/.refusals.tsv"
+run 5 run
+assert_eq sentinel "$(cat "$TEST_ROOT/sentinel")" 'refusal journal symlink was followed'
+not_delivered a
 
 # 7. Host failures.
 setup limit a
@@ -441,3 +482,14 @@ assert_eq 1 "$(awk -F '\t' '$4==75 {n++} END {print n+0}' "$W/journal.tsv")"
 run 0 run --max 8 --jobs 1
 delivered a
 delivered b
+
+# Refusals from concurrent executor workers remain separate, complete records.
+setup parallel-refusal
+printf '| 01 | specs/01-a.md | a | draft | — | — |\n| 02 | specs/02-b.md | b | draft | — | — |\n' >>"$P/specs/SPEC_MASTER.md"
+git -C "$P" commit -qam 'docs: parallel refusal graph'
+run 0 run --jobs 2
+delivered a
+delivered b
+assert_eq 2 "$(wc -l <"$W/state/.refusals.tsv" | tr -d ' ')"
+assert_file_contains "$W/state/.refusals.tsv" $'01-a\texecutor\t1\tphase_not_finished\tretry\tnone'
+assert_file_contains "$W/state/.refusals.tsv" $'02-b\texecutor\t1\tphase_not_finished\tretry\tnone'

@@ -42,6 +42,7 @@ case "$work/" in "$root"/*) die 2 'AGENTS_FW_WORK_DIR must be outside the reposi
 state=$work/state
 parked=$work/parked
 journal=$work/journal.tsv
+refusal_journal=$state/.refusals.tsv
 
 # --- small helpers -------------------------------------------------------------------------------
 rows() { # rows <master>: "<path> <status>" per numbered row
@@ -77,7 +78,58 @@ save() { # save <message> <path...>: commit only the factory's own paths
   git diff --cached --quiet || git commit -q -m "$message" -m "Spec: $frame"
 }
 
-park() { # park <id> <reason>
+# Diagnostic only. The external workdir must be excluded from agent/test sandboxes.
+refusal_event() { # <stage> <attempt> <reason> <action> [agent hint]
+  local event_id=$id hint=${5:-none}
+  if [ "${#event_id}" -gt 80 ] || ! valid_id "$event_id"; then event_id=unknown; fi
+  case "$1" in advisor|executor|reviewer|planner|integration) ;; *) die 5 'invalid refusal stage' ;; esac
+  case "$2" in ''|*[!0-9]*) die 5 'invalid refusal attempt' ;; esac
+  [ "${#2}" -le 6 ] || die 5 'invalid refusal attempt length'
+  case "$3" in
+    policy_blocker|invalid_policy_marker|advisor_check_failed|ledger_rewrite|delivery_index|phase_not_finished|protected_or_locked|design_conflict|frame_scope|gate_failed|executor_blocked|dirty_tree|fresh_tests_failed|holdout_failed|ci_failed|review_refused|review_scope|review_missing_verdict|review_gate_failed|planner_check_failed|publish_blocked|trunk_changed|merge_conflict|combined_checks_failed|combined_review_failed|parallel_worker_failure|unknown) ;;
+    *) die 5 'invalid refusal reason' ;;
+  esac
+  case "$4" in retry|route|park) ;; *) die 5 'invalid refusal action' ;; esac
+  case "$hint" in none|unclassified|auth_boundary|data_change|locked_test|frame_scope|protected_path|design_conflict|must_rule|release|environment|other) ;; *) hint=unclassified ;; esac
+  [ ! -L "$state" ] && [ ! -L "$refusal_journal" ] &&
+    { [ ! -e "$refusal_journal" ] || [ -f "$refusal_journal" ]; } ||
+    die 5 'invalid refusal journal'
+  # One short append per decision; parallel workers never truncate the file.
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$event_id" "$1" "$2" "$3" "$4" "$hint" >>"$refusal_journal" ||
+    die 5 'cannot append refusal journal'
+}
+
+gate_hint() { # agent-declared, never an authorization or proven root cause
+  case "$1" in
+    GATE_REASON=AUTH_BOUNDARY) echo auth_boundary ;;
+    GATE_REASON=DATA_CHANGE) echo data_change ;;
+    GATE_REASON=LOCKED_TEST) echo locked_test ;;
+    GATE_REASON=FRAME_SCOPE) echo frame_scope ;;
+    GATE_REASON=PROTECTED_PATH) echo protected_path ;;
+    GATE_REASON=DESIGN_CONFLICT) echo design_conflict ;;
+    GATE_REASON=MUST_RULE) echo must_rule ;;
+    GATE_REASON=RELEASE) echo release ;;
+    GATE_REASON=ENVIRONMENT) echo environment ;;
+    GATE_REASON=OTHER) echo other ;;
+    *) echo unclassified ;;
+  esac
+}
+
+check_reason() { # internal check exit codes; all nonzero still refuse
+  case "$1" in
+    10) echo protected_or_locked ;;
+    11) echo design_conflict ;;
+    12) echo frame_scope ;;
+    13) echo gate_failed ;;
+    14) echo dirty_tree ;;
+    15) echo fresh_tests_failed ;;
+    16) echo holdout_failed ;;
+    *) echo unknown ;;
+  esac
+}
+
+park() { # park <id> <reason> [stage code]; counted refusals already emitted
+  if [ "$#" -eq 4 ]; then refusal_event "$3" 0 "$4" park; fi
   mkdir -p "$parked"
   printf '%s\nClone: %s\nResume: factory.sh retry %s\n' "$2" "$work/clones/$1" "$1" >"$parked/$1"
   say "$1 parked: $(printf '%s' "$2" | head -n 1)"
@@ -241,15 +293,15 @@ only_in() { # only_in <from> <path or prefix/...>: changed paths outside the lis
 
 scope() { # what the Executor changed is inside the Frame, and nothing untouchable moved
   bad=$(untouchable "$base")
-  [ -z "$bad" ] || { printf '%s\n' "$bad"; return 1; }
-  design_check || return 1
+  [ -z "$bad" ] || { printf '%s\n' "$bad"; return 10; }
+  design_check || return 11
   if [ -f "$root/specs/DESIGN_APPROVAL" ]; then
     cmp -s "$root/specs/DESIGN_APPROVAL" specs/DESIGN_APPROVAL || {
-      echo 'approval changed on trunk; rebuild this slice'; return 1;
+      echo 'approval changed on trunk; rebuild this slice'; return 11;
     }
   fi
-  phase check-diff "$frame" 2>&1 || return 1
-  bash "$script_dir/gate.sh" "$frame" --base "$base" 2>&1 || return 1
+  phase check-diff "$frame" 2>&1 || return 12
+  bash "$script_dir/gate.sh" "$frame" --base "$base" 2>&1 || return 13
 }
 
 fresh_tests() { # all tests on a new clone of HEAD: nothing uncommitted or ignored can help
@@ -271,52 +323,58 @@ run_holdout() { # the output never reaches the Executor: it would reveal the hel
 }
 
 check_delivery() { # everything the trunk needs, before a review is paid for
-  scope || return 1
+  scope || return $?
   left=$(dirty)
-  [ -z "$left" ] || { printf 'uncommitted files:\n%s\n' "$left"; return 1; }
-  fresh_tests || return 1
-  [ -z "$(sealed)" ] || run_holdout || return 1
+  [ -z "$left" ] || { printf 'uncommitted files:\n%s\n' "$left"; return 14; }
+  fresh_tests || return 15
+  [ -z "$(sealed)" ] || run_holdout || return 16
 }
 
 gated() { # a reported policy blocker is a refusal, never an approval request
-  local stage=$1 gate=.agents-fw/.state/human-gate reason
+  local stage=$1 gate=.agents-fw/.state/human-gate reason hint
   [ -e "$gate" ] || [ -L "$gate" ] || return 1
   if [ -L .agents-fw ] || [ -L .agents-fw/.state ] || [ -L "$gate" ] || [ ! -f "$gate" ]; then
-    park "$id" 'policy blocker: invalid gate marker; no integration'
+    park "$id" 'policy blocker: invalid gate marker; no integration' "$stage" invalid_policy_marker
     return 0
   fi
   reason=$(head -c 2000 "$gate")
+  hint=$(gate_hint "${reason%%$'\n'*}")
   # Do not keep any candidate changes from a blocked session. A fresh role may
   # find a compliant solution within the approved design; no policy is overridden.
   git reset -q --hard "$before" || die 5 'cannot reset blocked candidate'
   git clean -qfd || die 5 'cannot clean blocked candidate'
   if [ -L .agents-fw ] || [ -L .agents-fw/.state ] || [ -L "$gate" ]; then
-    park "$id" 'policy blocker: invalid gate marker after reset; no integration'
+    park "$id" 'policy blocker: invalid gate marker after reset; no integration' "$stage" invalid_policy_marker
     return 0
   fi
   rm -f -- "$gate" || die 5 'cannot clear blocked candidate marker'
   if [ -L .agents-fw/holdout ]; then
-    park "$id" 'policy blocker: invalid candidate holdout directory; no integration'
+    park "$id" 'policy blocker: invalid candidate holdout directory; no integration' "$stage" invalid_policy_marker
     return 0
   fi
   # The trusted sealed copy, if any, remains outside this clone.
   rm -rf -- ".agents-fw/holdout/${id:?}" || die 5 'cannot discard blocked candidate holdout'
-  refuse "$stage" "policy blocker: $reason"
+  refuse "$stage" "policy blocker: $reason" policy_blocker "$hint"
   return 0
 }
 
-refuse() { # refuse <stage> <report>: count the attempt; then route once, then park
+refuse() { # refuse <stage> <report> <reason> [hint]: count, route once, then park
   printf '%s\n' "$2" >"$state/$id.report"
   n=$(($(count "$id.$1") + 1))
   printf '%s\n' "$n" >"$state/$id.$1"
   say "$id: $1 attempt $n refused: $(printf '%s' "$2" | tail -n 1)"
-  [ "$n" -ge "$attempts" ] || return 0
+  if [ "$n" -lt "$attempts" ]; then
+    refusal_event "$1" "$n" "$3" retry "${4:-none}"
+    return 0
+  fi
   if [ "$1" = executor ] && [ ! -e "$state/$id.routed" ]; then
+    refusal_event "$1" "$n" "$3" route "${4:-none}"
     : >"$state/$id.routed"
     forget executor
     [ "$(frame_status "$frame")" = blocked ] || phase block "$frame" "$n attempts refused" >/dev/null
     save 'chore(factory): block, back to the Advisor' "$frame" docs/phases
   else
+    refusal_event "$1" "$n" "$3" park "${4:-none}"
     park "$id" "$1: $n attempts refused. $2"
   fi
 }
@@ -364,7 +422,7 @@ the phase is $(frame_status "$frame"), expected tests-locked" ;;
   esac
   if [ -n "$report" ]; then
     discard "$before"
-    refuse advisor "$report"
+    refuse advisor "$report" advisor_check_failed
   else
     mark_start
     forget advisor
@@ -393,44 +451,46 @@ execute() {
   if ! head -n "$lines" "$ledger" 2>/dev/null | cmp -s - "$state/$id.ledger" ||
     tail -n "+$((lines + 1))" "$ledger" | grep -q '"to":"executing"'; then
     discard "$before"
-    refuse executor 'the phase ledger was rewritten or execution was restarted; the session was discarded'
+    refuse executor 'the phase ledger was rewritten or execution was restarted; the session was discarded' ledger_rewrite
     return 0
   fi
   if ! git diff --quiet "$base" HEAD -- specs/SPEC_MASTER.md; then
     discard "$(cat "$state/$id.start")"
-    refuse executor 'the delivery index is owned by the factory'
+    refuse executor 'the delivery index is owned by the factory' delivery_index
     return 0
   fi
   save 'chore(factory): record the phase' "$frame" docs/phases docs/handoffs
   case "$(frame_status "$frame")" in
     review | blocked)
       # Both lead to a new base, so nothing out of scope may survive.
-      if ! report=$(scope); then
+      if report=$(scope); then
+        scope_code=0
+      else
+        scope_code=$?
+      fi
+      if [ "$scope_code" -ne 0 ]; then
         discard "$(cat "$state/$id.start")"
         refuse executor "$report
-The work since the start of the execution was discarded."
+The work since the start of the execution was discarded." "$(check_reason "$scope_code")"
       elif [ "$(frame_status "$frame")" = blocked ]; then
         printf '%s\n' "$((attempts - 1))" >"$state/$id.executor"
-        refuse executor "blocked by the Executor: $(tail -n 1 "$ledger")"
+        refuse executor "blocked by the Executor: $(tail -n 1 "$ledger")" executor_blocked
       fi
       ;;
-    *) refuse executor 'the session ended before phase.sh finish; continue from the commits and the last handoff' ;;
+    *) refuse executor 'the session ended before phase.sh finish; continue from the commits and the last handoff' phase_not_finished ;;
   esac
 }
 
-send_back() { # send_back <report>: review -> executing
+send_back() { # send_back <report> <reason>: review -> executing
   phase advance "$frame" executing >/dev/null
   save 'chore(factory): back to the Executor' "$frame" docs/phases
   mark_start
-  refuse executor "$1"
+  refuse executor "$1" "$2"
 }
 
 review() {
   if [ "$(cat "$state/$id.checked" 2>/dev/null)" != "$(git rev-parse HEAD)" ]; then
-    if ! report=$(check_delivery); then
-      send_back "$report"
-      return 0
-    fi
+    report=$(check_delivery) || { send_back "$report" "$(check_reason "$?")"; return 0; }
     save 'chore(factory): record the checks' docs/phases
     if [ "$publish" = github ]; then # red CI goes back to the Executor, before a review is paid for
       git -C "$root" fetch -q "$clone" HEAD
@@ -438,8 +498,8 @@ review() {
       github check "factory/$id" "$(git rev-parse HEAD)" "$id: $(outcome "$frame")" || verdict=$?
       case "$verdict" in
         0) ;;
-        1) send_back "$report"; return 0 ;;
-        *) park "$id" "GitHub: $report"; return 0 ;;
+        1) send_back "$report" ci_failed; return 0 ;;
+        *) park "$id" "GitHub: $report" integration publish_blocked; return 0 ;;
       esac
     fi
   fi
@@ -451,21 +511,21 @@ review() {
   if [ -n "$bad" ]; then
     discard "$before"
     git rev-parse HEAD >"$state/$id.checked"
-    refuse reviewer "$bad"
+    refuse reviewer "$bad" review_scope
   elif grep -q '^Verdict: changes' "$evidence/review.md" 2>/dev/null; then
-    send_back "$(cat "$evidence/review.md")"
+    send_back "$(cat "$evidence/review.md")" review_refused
   elif ! grep -q '^Verdict: approve' "$evidence/review.md" 2>/dev/null; then
     git rev-parse HEAD >"$state/$id.checked"
-    refuse reviewer "no verdict in $evidence/review.md"
+    refuse reviewer "no verdict in $evidence/review.md" review_missing_verdict
   else
     if [ -n "$(sealed)" ]; then
       published=$(AGENTS_FW_HOLDOUT_DIR=$work/holdout bash "$script_dir/holdout.sh" publish "$frame")
       save 'test(factory): publish the held-out tests' "$published" docs/phases
-      run_holdout >/dev/null || { park "$id" 'the held-out tests changed result after the review'; return 0; }
+      run_holdout >/dev/null || { park "$id" 'the held-out tests changed result after the review' reviewer holdout_failed; return 0; }
     fi
     if ! report=$(phase advance "$frame" 'done' 2>&1); then
       git rev-parse HEAD >"$state/$id.checked"
-      refuse reviewer "$report"
+      refuse reviewer "$report" review_gate_failed
       return 0
     fi
     row_done
@@ -492,9 +552,9 @@ merge_moved() { # merge the trunk into the slice; the index is the only file wit
   return 1
 }
 
-restart() { # restart <reason>: only a rebuild on the new trunk can help
+restart() { # restart <reason> <code>: only a rebuild on the new trunk can help
   : >"$state/$id.restart"
-  park "$id" "$1 (retry rebuilds the slice on the new trunk)"
+  park "$id" "$1 (retry rebuilds the slice on the new trunk)" integration "$2"
 }
 
 trunk_moved() { ! git merge-base --is-ancestor "$(git -C "$root" rev-parse HEAD)" HEAD 2>/dev/null; }
@@ -599,31 +659,28 @@ integrate() {
   fi
   if [ "$publication_ready" -eq 0 ]; then
     [ ! -f "$state/$id.premerge" ] || discard "$(cat "$state/$id.premerge")"
-    if ! report=$(scope); then
-      park "$id" "$report"
-      return 0
-    fi
+    report=$(scope) || { park "$id" "$report" integration "$(check_reason "$?")"; return 0; }
     sync_trunk
     if ! report=$(scope); then
-      restart "$report"
+      restart "$report" trunk_changed
       return 0
     fi
     if trunk_moved; then
       git rev-parse HEAD >"$state/$id.premerge" # test the combination first
       git fetch -q "$root" HEAD
       if ! merge_moved; then
-        restart 'conflict with commits made on the trunk meanwhile'
+        restart 'conflict with commits made on the trunk meanwhile' merge_conflict
         return 0
       fi
       if ! report=$(design_check 2>&1 && fresh_tests && { [ -z "$(sealed)" ] || run_holdout; }); then
-        restart "tests fail once merged with the trunk: $(printf '%s' "$report" | tail -n 5)"
+        restart "tests fail once merged with the trunk: $(printf '%s' "$report" | tail -n 5)" combined_checks_failed
         return 0
       fi
       save 'chore(factory): record combined holdout checks' docs/phases
       # Explicit status; do not make a whole session run under an errexit-suppressing conditional.
       review_combined
       if [ "$combined_ok" -ne 0 ]; then
-        restart 'combined review did not approve the current trunk combination'
+        restart 'combined review did not approve the current trunk combination' combined_review_failed
         return 0
       fi
     fi
@@ -635,7 +692,7 @@ integrate() {
   case "$verdict" in
     0) ;;
     3) forget publish-ready; integrate; return 0 ;;
-    *) park "$id" "GitHub: $report"; return 0 ;;
+    *) park "$id" "GitHub: $report" integration publish_blocked; return 0 ;;
   esac
   close_clone "$id"
   say "$id merged into $trunk"
@@ -677,7 +734,7 @@ existing rows changed"
 no row added"
   if [ -n "$bad" ]; then
     discard "$before"
-    refuse planner "$bad"
+    refuse planner "$bad" planner_check_failed
   else
     : >"$state/plan.ready"
   fi
@@ -699,7 +756,7 @@ plan() { # first backlog line -> master rows
     case "$verdict" in
       0) close_clone plan; say 'backlog line planned'; break ;;
       3) close_clone plan; open_clone plan ;; # plan again on top of the new trunk
-      *) park plan "GitHub: $report" ;;
+      *) park plan "GitHub: $report" planner publish_blocked ;;
     esac
   done
   cd "$root"
@@ -795,12 +852,12 @@ parallel_wave() { # prepares serially, launches one executor session per leased 
       cat "$worker_journal" >>"$work/journal.tsv"
     else
       printf '%s\t%s\texecutor\t125\t0\t%s\t\tunknown\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$id" "$work/logs/parallel-$id.log" >>"$work/journal.tsv"
-      park "$id" 'parallel worker returned no session journal'
+      park "$id" 'parallel worker returned no session journal' executor parallel_worker_failure
     fi
     case "$worker_code" in
       0) ;;
       7) provider_paused=1 ;;
-      *) park "$id" "parallel worker failed (exit $worker_code)" ;;
+      *) park "$id" "parallel worker failed (exit $worker_code)" executor parallel_worker_failure ;;
     esac
   done <<< "$batch"
   lease close
