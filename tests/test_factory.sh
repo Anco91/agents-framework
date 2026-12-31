@@ -70,6 +70,9 @@ case "$role" in
     sed -e "s/NN-slug/$(basename "${frame%.md}")/" -e "s/^locked_tests: \[\]/locked_tests:\\
   - tests\/$name.sh/" -e "s/path\/to\/file\.ts/src\/$name/" -e '/path\/to\/existing\.ts/d' \
       -e '/^1\. <observable obligation/s/.*/1. it exists/' .agents-fw/templates/SUB_SPEC.md >"$frame"
+    if [ "$MODE" = plan-valid ]; then
+      sed "s@| 1 | <paths> | <precise implementation> | <design rationale> | <test command / scenario> |@| 1 | src/$name | write exact name | preserve contract | sh run-tests.sh |@" "$frame" >t && mv t "$frame"
+    fi
     if [ "$MODE" = parallel ] || [ "$MODE" = parallel-provider-pause ] || [ "$MODE" = parallel-refusal ]; then
       printf '\n## Parallel resources\n- write %s\n' "$name" >>"$frame"
     fi
@@ -205,6 +208,17 @@ assert_eq 'planner advisor executor reviewer planner advisor executor reviewer' 
 git -C "$P" cat-file -e main:specs/01-a/holdout/h.sh || fail 'holdouts are not published'
 run 0 run
 assert_eq 2 "$(sessions planner)" 'nothing left: no session'
+
+# An opt-in strong Advisor contract rejects the unfilled template before execution.
+setup plan-missing a
+(export AGENTS_FW_REQUIRE_EXECUTION_PLAN=1; run 3 run)
+not_delivered a
+assert_eq 0 "$(sessions executor)" 'no Executor before a complete plan'
+assert_file_contains "$W/parked/01-a" 'Implementation plan'
+setup plan-valid a
+(export AGENTS_FW_REQUIRE_EXECUTION_PLAN=1; run 0 run)
+delivered a
+assert_file_contains "$LOG.executor" 'Advisor-provided ordered implementation plan'
 
 # Strict approval and per-role local/remote model metadata.
 setup strict a

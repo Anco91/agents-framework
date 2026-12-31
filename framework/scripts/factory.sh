@@ -23,6 +23,7 @@ max=40
 jobs=1
 parallel_worker=0
 publish=${AGENTS_FW_PUBLISH:-github}
+require_plan=${AGENTS_FW_REQUIRE_EXECUTION_PLAN:-0}
 remote=${AGENTS_FW_REMOTE:-origin}
 gh_token=${GH_TOKEN:-${GITHUB_TOKEN:-}}
 unset GH_TOKEN GITHUB_TOKEN # never for an agent or a test command
@@ -394,6 +395,9 @@ advise() {
   else
     task='Write this sub-spec, its Frame and its locked tests (.agents-fw/procedures/write-sub-spec.md, then write-tests.md). End with phase.sh advance to tests-locked. No production code. Do not split what fits one session.'
   fi
+  if [ "$require_plan" = 1 ]; then
+    task="$task Complete the Frame's Implementation plan table with consecutive steps: exact paths, how to implement (contracts, algorithms, reuse and conventions), why, and verify. No architecture decision left to the Executor. Run phase.sh plan-check before finishing."
+  fi
   if [ "$jobs" -gt 1 ]; then
     task="$task If independent parallel execution is safe, declare all shared domain resources in ## Parallel resources as '- read name' or '- write name'. Otherwise leave it empty."
   fi
@@ -413,6 +417,8 @@ $result"; fi
     tests-locked | executing)
       [ "$(awk '/^id:/ { print $2; exit }' "$frame")" = "$id" ] || report="$report
 the header id must be $id"
+      if [ "$require_plan" = 1 ] && ! result=$(phase plan-check "$frame" 2>&1); then report="$report
+$result"; fi
       { phase allowed "$frame"; phase locked "$frame"; } >"$state/$id.allowed"
       # shellcheck disable=SC2046 # one path per word: Frame paths have no space
       report=$report$(only_in "$before" $(cat "$state/$id.allowed") specs/ openspec/ docs/ ARCHITECTURE.md)
@@ -445,7 +451,7 @@ execute() {
     command=$AGENTS_FW_ESCALATION_CMD
     role=escalation
   fi
-  session "$id" "$role" "$command" "$(prompt Executor 'Implement this sub-spec (.agents-fw/procedures/execute.md). The phase is already executing: never advance it to executing yourself. End with phase.sh commit, then phase.sh finish. Blocked: phase.sh block.')"
+  session "$id" "$role" "$command" "$(prompt Executor 'Implement this sub-spec (.agents-fw/procedures/execute.md), following the Advisor-provided ordered implementation plan without redesigning it. The phase is already executing: never advance it to executing yourself. End with phase.sh commit, then phase.sh finish. Blocked: phase.sh block.')"
   gated executor && return 0
   # The base of the block check is ours: no rewritten ledger, no second start (check-diff would forget).
   lines=$(awk 'END { print NR }' "$state/$id.ledger")
@@ -918,6 +924,7 @@ run() {
   rmdir "$work/parallel-lease-lock"
   trap 'rm -f "${work:?}/lock/pid"; rmdir "${work:?}/lock"' EXIT
   trap 'exit 130' INT TERM
+  case "$require_plan" in 0|1) ;; *) die 2 'AGENTS_FW_REQUIRE_EXECUTION_PLAN must be 0 or 1' ;; esac
   case "$publish" in
     local) ;;
     github) github preflight || die 2 "$report" ;;

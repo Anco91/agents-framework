@@ -43,6 +43,16 @@ Map each scenario to a subcutaneous or pure-function test; UI smoke tests only i
 
 1. <observable obligation from the acceptance criteria>
 
+## Implementation plan
+
+<!-- Advisor: replace the example with ordered steps covering every production path.
+     Exact contracts, algorithm/data flow, reuse, house style and verification.
+     Use one row per coherent step; no open design choices for the Executor. -->
+
+| Step | Paths | How | Why | Verify |
+|---|---|---|---|---|
+| 1 | <paths> | <precise implementation> | <design rationale> | <test command / scenario> |
+
 ## Frame
 
 <!-- Written by the Advisor. The Executor touches nothing outside this section. -->
