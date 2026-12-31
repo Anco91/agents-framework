@@ -28,6 +28,10 @@ sans contourner les limites de sessions ni réattribuer une exécution ambiguë.
   raisons et locks. Aucun kill de process, suppression forcée de lock, accès à
   un fournisseur ou nouveau contrôle dépendant d'un LLM par le superviseur.
 
+- S7 : une intention de session est enregistrée avant chaque dispatch et
+  effacée uniquement après journalisation. Une intention restante bloque
+  toute reprise et retry ; en parallèle le lot reste également bloqué.
+
 Les délais et limites du superviseur sont par invocation ; les plafonds totaux
 de la factory restent persistants. Un service manager peut relancer un nouveau
 cycle si la politique d'exploitation le prévoit. La récupération post-SIGKILL

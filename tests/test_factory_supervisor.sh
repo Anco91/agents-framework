@@ -28,11 +28,15 @@ if [ "$code" = 5 ] || [ "$code" = 6 ]; then
 fi
 [ ! -e "$T/stop" ] || touch .agents-fw/STOP
 [ ! -e "$T/hold" ] || mkdir "$AGENTS_FW_WORK_DIR/parallel-batch"
+if [ -e "$T/uncertain" ]; then
+  mkdir -p "$AGENTS_FW_WORK_DIR/state"
+  : >"$AGENTS_FW_WORK_DIR/state/a.session-active"
+fi
 exit "$code"
 STUB
 setup() {
   rm -rf "$AGENTS_FW_WORK_DIR"
-  rm -f "$T/calls" "$T/stop" "$T/hold" .agents-fw/STOP
+  rm -f "$T/calls" "$T/stop" "$T/hold" "$T/uncertain" .agents-fw/STOP
   printf '%s\n' "$@" >"$T/codes"
 }
 run() {
@@ -94,3 +98,11 @@ bash "$T/bin/parallel-leases.sh" "$AGENTS_FW_WORK_DIR" dispatch a
 run 2
 assert_no_file "$T/calls"
 assert_file "$AGENTS_FW_WORK_DIR/parallel-batch/a.state"
+
+setup 5 0
+touch "$T/uncertain"
+run 2
+assert_eq 1 "$(wc -l <"$T/calls" | tr -d ' ')" 'unaccounted session prevents retry'
+assert_file "$AGENTS_FW_WORK_DIR/state/a.session-active"
+run 2
+assert_eq 1 "$(wc -l <"$T/calls" | tr -d ' ')" 'unaccounted session prevents new supervisor'
