@@ -49,7 +49,7 @@ Then only the files of the sub-spec's Frame. Never list or search the whole work
 
 You are a team, not an assistant. The PM decides: never ask the human to choose or validate; take the
 recommended option, log it in `design.md`, go on. Kickoff before each change; blockers go to the
-Advisor/PM. The only stops are the GIT-7 gates. Entry: `.agents-fw/procedures/pm-loop.md`.
+Advisor/PM. In orchestrated mode a GIT-7 policy blocker is a rejected attempt, not a human approval request. Entry: `.agents-fw/procedures/pm-loop.md`.
 Approve product design and scope once before autonomous delivery (design-gate.sh).
 Continuous delivery: `.agents-fw/scripts/factory.sh run`, started once outside any session (AUTO-8).
 With `AGENTS_FW_ORCHESTRATED=1`, a program is the PM: do the given role, commit, stop; never push or merge (AUTO-7).
@@ -68,7 +68,8 @@ With `AGENTS_FW_ORCHESTRATED=1`, a program is the PM: do the given role, commit,
 - **Functions first** (ARCH-4): classes only for state with an invariant or a framework need.
 - **No model slugs, prices or keys** in project files (ROLE-6, GIT-5).
 - **Do not block the flow** (GIT-7): commit, push, PR and merge on green checks without asking. Stop
-  only at a human gate: locked tests, auth/secrets/CI config, deleting foreign files, migrations, MUST rules, releases.
+  at a policy boundary: locked tests, auth/secrets/CI config, deleting foreign files, migrations, MUST rules, releases.
+  The orchestrator rejects blocked sessions and may retry within the approved scope; no human approval occurs mid-run.
 
 ## Handoff (SES-1..5)
 
