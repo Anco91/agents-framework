@@ -47,6 +47,16 @@ case "$role" in
       echo 'irreversible migration' >.agents-fw/.state/human-gate
       exit 0
     fi
+    if [ "$MODE" = gate-once ] && [ "$name" = a ]; then
+      if once gate-once; then
+        printf 'outside scope\n' >outside
+        save 'chore: blocked candidate'
+        mkdir -p .agents-fw/.state
+        echo 'frame conflict' >.agents-fw/.state/human-gate
+        exit 0
+      fi
+      [ ! -e outside ] && [ ! -e .agents-fw/.state/human-gate ] || exit 9
+    fi
     if [ "$(bash $S/phase.sh status "$frame" 2>/dev/null || echo draft)" = blocked ]; then
       bash $S/phase.sh advance "$frame" executing
       save 'docs: route'
@@ -252,14 +262,21 @@ not_delivered a
 delivered b
 assert_eq 3 "$(sessions advisor)" 'the Advisor routes the blocked slice once'
 
-# 6. Human gate, then retry.
+# 6. Policy blocker: bounded fresh retry, otherwise terminal refusal; never publish blocked work.
+setup gate-once a
+run 0 run
+delivered a
+assert_eq 2 "$(sessions advisor)" 'one fresh compliant retry'
+assert_no_file "$P/outside"
+! git -C "$P" log --format=%s | grep -q 'blocked candidate' || fail 'blocked commit reached trunk'
+
 setup gate a b
 run 3 run
 not_delivered a
 delivered b
 assert_file_contains "$W/parked/01-a" 'irreversible migration'
 run 3 run
-assert_eq 2 "$(sessions advisor)" 'a parked row costs nothing'
+assert_eq 4 "$(sessions advisor)" 'three blocked attempts and one independent slice; parked costs nothing'
 run 0 retry 01-a
 MODE=ok
 run 0 run
