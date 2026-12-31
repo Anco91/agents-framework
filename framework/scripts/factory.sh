@@ -10,7 +10,7 @@
 # AGENTS_FW_TEST_CMD (required) runs all tests; AGENTS_FW_SETUP_CMD installs dependencies;
 # AGENTS_FW_HOLDOUT_CMD runs the tests in $HOLDOUT_DIR; AGENTS_FW_PROTECTED adds protected paths.
 # AGENTS_FW_PUBLISH=local merges into the local trunk instead; AGENTS_FW_REMOTE (origin).
-# exit: 0 finished or stopped, 2 configuration, 3 parked rows, 4 --max, 5 host failure, 6 CI suspended
+# exit: 0 finished or stopped, 2 configuration, 3 parked rows, 4 --max, 5 host failure, 6 CI suspended, 7 provider paused
 set -eu
 
 script_dir=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
@@ -174,6 +174,10 @@ session() { # session <id> <role> <command> <prompt>: one fresh session, whateve
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$code" "$seconds" "$log" "$model" "$cost" >>"$journal" ||
       die 5 'session journal write failed; session state uncertain'
     rm -f "$state/$1.session-active" || die 5 'cannot clear session intent'
+    if [ "$code" -eq 75 ]; then
+      discard "$before"
+      die 7 'provider paused; resume the same work directory when available'
+    fi
     [ "$parallel_worker" -ne 1 ] || return 0
     # A quick failure without a commit is the host (limit, network, wrong command), not the agent.
     if [ "$code" -eq 0 ] || [ "$seconds" -ge 60 ] || [ "$(git rev-parse HEAD)" != "$before" ]; then
@@ -752,6 +756,7 @@ parallel_wave() { # prepares serially, launches one executor session per leased 
     pid=$!
     lease start "$id" "$pid"
   done <<< "$batch"
+  provider_paused=0
   while IFS= read -r frame; do
     id=$(row_id "$frame")
     lease_file=$work/parallel-batch/$id.state
@@ -769,10 +774,15 @@ parallel_wave() { # prepares serially, launches one executor session per leased 
       printf '%s\t%s\texecutor\t125\t0\t%s\t\tunknown\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$id" "$work/logs/parallel-$id.log" >>"$work/journal.tsv"
       park "$id" 'parallel worker returned no session journal'
     fi
-    if [ "$worker_code" -ne 0 ]; then park "$id" "parallel worker failed (exit $worker_code)"; fi
+    case "$worker_code" in
+      0) ;;
+      7) provider_paused=1 ;;
+      *) park "$id" "parallel worker failed (exit $worker_code)" ;;
+    esac
   done <<< "$batch"
   lease close
   cd "$root"
+  [ "$provider_paused" -eq 0 ] || die 7 'provider paused; all dispatched workers collected'
 }
 
 parked_list() { [ ! -d "$parked" ] || (cd "$parked" && for f in *; do [ ! -f "$f" ] || printf '%s: %s\n' "$f" "$(head -n 1 "$f")"; done); }
