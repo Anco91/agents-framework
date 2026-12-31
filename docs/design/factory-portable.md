@@ -78,6 +78,50 @@ Références : [Codex](https://developers.openai.com/codex/cli/reference/),
 [OpenCode CLI](https://opencode.ai/docs/cli/commands),
 [modèles locaux OpenCode](https://opencode.ai/fr/docs/models/).
 
+## Codex : abonnement ou API
+
+Le mode historique `configured` conserve les réglages existants. Pour éviter
+tout passage implicite en facturation API, utiliser le mode explicite.
+
+Sur une machine de confiance, connecter le CLI une fois avec `codex login`
+(ou `codex login --device-auth` si nécessaire). Vérifier `codex login status`.
+Ne jamais copier les identifiants personnels dans un dépôt public, un artifact
+ou les GitHub Secrets d'un dépôt public.
+
+```sh
+export AGENTS_FW_ADVISOR_CMD='AGENTS_FW_CODEX_AUTH_MODE=chatgpt_subscription bash .agents-fw/scripts/agent-run.sh codex'
+export AGENTS_FW_EXECUTOR_CMD="$AGENTS_FW_ADVISOR_CMD"
+export AGENTS_FW_REVIEWER_CMD="$AGENTS_FW_ADVISOR_CMD"
+export AGENTS_FW_PUBLISH=local
+export AGENTS_FW_MAX_TOTAL_SESSIONS=3
+bash .agents-fw/scripts/factory-supervisor.sh run --max 3 --jobs 1
+```
+
+Configurer au préalable les modèles et les commandes natives de test/setup/check
+comme ci-dessus. L'adaptateur retire les clés API de son environnement, exige un
+statut ChatGPT et force la méthode de login correspondante. Un statut inconnu
+échoue sans inference. Le mode `api_key` exige une clé explicitement fournie et
+un CODEX_HOME dédié, préconfiguré par l'opérateur. Aucun changement de compte
+ou login automatique. Ne pas exposer les clés aux commandes de test.
+
+Un runner CI n'est autorisé en mode abonnement qu'avec GitHub Actions,
+`RUNNER_ENVIRONMENT=self-hosted`, `AGENTS_FW_TRUST_PRIVATE_RUNNER=1` et
+`AGENTS_FW_REPOSITORY_PRIVATE=true` (renseigné depuis le contexte repository privé
+du workflow de confiance). Ne jamais utiliser un runner public ou partagé.
+Ces variables sont des attestations d'exploitation, pas une frontière de sécurité.
+Ne pas transmettre les identifiants personnels aux processus non fiables.
+
+Un quota identifié ou un refus d'authentification donne le code adaptateur 75.
+La factory journalise, annule les modifications de cette session et sort avec 7 ;
+le superviseur ne relance pas cette sortie. Reprendre le même work-dir après
+renouvellement confirmé ou déclenchement externe de confiance ; les plafonds
+persistants restent en vigueur. Aucun délai fournisseur n'est inventé.
+Le changement de fournisseur ou de mode de facturation reste explicite par rôle.
+La classification des erreurs CLI est heuristique.
+
+Documentation : [authentification](https://learn.chatgpt.com/docs/auth),
+[mode non interactif](https://learn.chatgpt.com/docs/non-interactive-mode).
+
 ## Ordonnancement et preuves
 
 La colonne facultative Depends on dans SPEC_MASTER.md contient des IDs séparés par des virgules
@@ -221,7 +265,7 @@ bash .agents-fw/scripts/factory-supervisor.sh status
 Le superviseur relance uniquement les sorties hôte (5) et CI suspendue (6).
 Le budget de sessions est commun aux invocations du cycle ; les plafonds
 persistants restent applicables. STOP, budget épuisé, tranche parquée ou
-configuration invalide terminent le cycle. Le journal `supervisor.tsv` se
+configuration invalide ou fournisseur suspendu (7) terminent le cycle. Le journal `supervisor.tsv` se
 trouve dans le répertoire de travail externe.
 
 Une réservation complète jamais dispatchée peut être annulée et archivée.
